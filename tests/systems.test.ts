@@ -1,0 +1,129 @@
+import { readFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { campContract } from "@/contract/camp";
+import { eventsContract } from "@/contract/events";
+import { httpCaller, NoSignal } from "@/data/http";
+import { mockServer } from "../tools/mock-server";
+import { contractDoc } from "../tools/write-contract";
+
+/** The live client against the mock server: the same path a phone takes to a real system. */
+const server = mockServer();
+let root = "";
+beforeAll(async () => { await new Promise<void>((r) => server.listen(0, "127.0.0.1", r)); root = `http://127.0.0.1:${(server.address() as AddressInfo).port}`; });
+afterAll(() => { server.close(); });
+const as = (id: string | null) => {
+  const o = { token: async () => id, renew: async () => false };
+  return { events: httpCaller(eventsContract, { ...o, baseUrl: `${root}/events/v1` }), camp: httpCaller(campContract, { ...o, baseUrl: `${root}/camp/v1/` }) };
+};
+let n = 0;
+const rid = () => `test-rid-${++n}`;
+const signature = { name: "Morgan Reed", drawing: "" };
+
+describe("events and clubs", () => {
+  it("shows events without signing in, and nothing private", async () => {
+    const { events } = await as(null).events("events", {});
+    expect(events.length).toBe(3);
+    await expect(as(null).events("registrations", {})).rejects.toMatchObject({ code: "SIGN_IN_REQUIRED" });
+  });
+  it("registers a family once and opens the community", async () => {
+    const morgan = as("morgan").events;
+    expect((await morgan("feed", {})).spaces).toEqual([]);
+    const r = await morgan("register", { eventId: "honors", people: [{ first: "Morgan", last: "Reed", adult: true }, { first: "Riley", last: "Reed", adult: false }], lodgingId: "tent", rid: rid() });
+    expect(r).toMatchObject({ totalCents: 5000, paidCents: 0, lodging: "Tent site" });
+    await expect(morgan("register", { eventId: "honors", people: [{ first: "Morgan", last: "Reed", adult: true }], lodgingId: null, rid: rid() })).rejects.toThrow(/already registered/);
+    expect((await morgan("feed", {})).spaces).toHaveLength(1);
+  });
+  it("sends a repeated message once", async () => {
+    const dana = as("dana").events; const id = rid();
+    for (let i = 0; i < 3; i++) await dana("send", { groupId: "lounge", body: "We have a canopy.", replyToId: null, rid: id });
+    expect((await dana("conversation", { groupId: "lounge" })).messages.filter((m) => m.body === "We have a canopy.")).toHaveLength(1);
+  });
+  it("lets a parent read their teen’s group and not post", async () => {
+    const morgan = as("morgan").events;
+    await expect(morgan("conversation", { groupId: "tlt" })).rejects.toMatchObject({ code: "AGREEMENT_REQUIRED" });
+    await morgan("acceptAgreement", { version: 1 });
+    const c = await morgan("conversation", { groupId: "tlt" });
+    expect(c.group.hasMinors).toBe(true); expect(c.me).toMatchObject({ readOnly: true, canSend: false });
+    await expect(morgan("send", { groupId: "tlt", body: "Hello", replyToId: null, rid: rid() })).rejects.toThrow(/Only members post/);
+    await expect(morgan("conversation", { groupId: "lounge" })).rejects.toThrow(/not in this group/);
+  });
+  it("keeps a reported message for reviewers after its author deletes it", async () => {
+    const dana = as("dana").events; const taylor = as("taylor").events;
+    await dana("send", { groupId: "lounge", body: "Something unkind", replyToId: null, rid: rid() });
+    const m = (await taylor("conversation", { groupId: "lounge" })).messages.at(-1)!;
+    await taylor("reportMessage", { groupId: "lounge", messageId: m.id, reason: "CONDUCT", detail: "" });
+    await dana("deleteMessage", { groupId: "lounge", messageId: m.id });
+    expect((await taylor("conversation", { groupId: "lounge" })).messages.at(-1)).toMatchObject({ state: "deleted", body: "" });
+    expect((await taylor("review", {})).reports).toContainEqual(expect.objectContaining({ body: "Something unkind", deletedByAuthor: true }));
+    await expect(dana("review", {})).rejects.toMatchObject({ status: 403 });
+  });
+  it("hides a blocked person’s posts", async () => {
+    const dana = as("dana").events;
+    await dana("block", { personId: "casey", on: true });
+    expect((await dana("feed", {})).posts.some((p) => p.author.id === "casey")).toBe(false);
+  });
+  it("keeps teens out of event communities", async () => { expect((await as("jo").events("feed", {})).spaces).toEqual([]); });
+  it("checks people in from a pass, once", async () => {
+    const desk = as("taylor").events;
+    expect(await desk("deskCheckIn", { eventId: "honors", pass: "IMA:R-1042-1", rid: rid() })).toEqual({ names: ["Riley R."], already: false });
+    expect(await desk("deskCheckIn", { eventId: "honors", pass: "IMA:R-1042-1", rid: rid() })).toMatchObject({ already: true });
+    await expect(desk("deskCheckIn", { eventId: "honors", pass: "nonsense", rid: rid() })).rejects.toThrow(/not for this event/);
+  });
+});
+
+describe("camp", () => {
+  const no4 = [false, false, false, false];
+  it("gives each job only what it needs", async () => {
+    const get = async (who: string) => (await as(who).camp("campers", {})).campers.find((c) => c.id === "riley")!;
+    expect((await get("noel")).care?.allergies).toBe("Peanuts");
+    expect((await get("pat")).medicines).toBe(0);
+    expect((await get("kim")).care).toBeNull();
+    await expect(as("kim").camp("round", {})).rejects.toMatchObject({ status: 403 });
+    await expect(as("pat").camp("arrival", { camperId: "riley" })).rejects.toMatchObject({ status: 403 });
+    await expect(as("dana").camp("campers", {})).rejects.toMatchObject({ status: 403 });
+    await expect(as("dana").camp("health", { childId: "riley" })).rejects.toMatchObject({ status: 404 });
+  });
+  it("tells the nurse to count medicines the office could not see", async () => {
+    const office = as("kim").camp; const nurse = as("noel").camp;
+    await expect(office("checkIn", { camperId: "harper", filledIn: {}, counts: null, screening: [true, false, false, false], note: "", signature, rid: rid() })).rejects.toThrow(/Write down/);
+    await office("checkIn", { camperId: "harper", filledIn: {}, counts: null, screening: no4, note: "", signature, rid: rid() });
+    expect((await nurse("care", {})).uncounted).toMatchObject([{ camperId: "harper" }]);
+    await nurse("countMedicines", { camperId: "harper", counts: { m2: 7, m3: 0 }, rid: rid() });
+    const care = await nurse("care", {});
+    expect(care.uncounted).toEqual([]); expect(care.notBrought).toMatchObject([{ medicine: "Inhaler" }]);
+  });
+  it("records a dose once, even from two tablets", async () => {
+    await as("noel").camp("recordDose", { doseId: "m4", status: "given", rid: rid() });
+    await expect(as("sam").camp("recordDose", { doseId: "m4", status: "given", rid: rid() })).rejects.toMatchObject({ code: "ALREADY_RECORDED" });
+  });
+  it("releases a camper only to the pickup list, with medicines returned", async () => {
+    const nurse = as("noel").camp; const base = { camperId: "nova", idChecked: true as const, signature };
+    await expect(nurse("checkOut", { ...base, who: "A stranger", returned: ["m4"], rid: rid() })).rejects.toThrow(/not on the pickup list/);
+    await expect(nurse("checkOut", { ...base, who: "Sample parent of Nova", returned: [], rid: rid() })).rejects.toThrow(/returns the medicines/);
+    await nurse("checkOut", { ...base, who: "Sample parent of Nova", returned: ["m4"], rid: rid() });
+    expect((await nurse("campers", {})).campers.find((c) => c.id === "nova")).toMatchObject({ status: "home", leftWith: "Sample parent of Nova" });
+  });
+  it("shares a photo only when every child in it has a yes", async () => {
+    const seen = (await as("morgan").camp("photos", {})).photos.map((p) => p.id);
+    expect(seen).toEqual(["ph1", "ph2"]);
+    await as("morgan").camp("setPhotos", { childId: "riley", choice: "no" });
+    expect((await as("morgan").camp("photos", {})).photos).toEqual([]);
+  });
+  it("joins the waitlist when a week is full", async () => {
+    expect(await as("morgan").camp("signUp", { childId: null, first: "Sample", last: "Child", age: 11, village: "female", weekId: "jr2", rid: rid() })).toMatchObject({ waitlisted: true });
+  });
+});
+
+describe("the live client", () => {
+  it("tells no signal apart from a no", async () => {
+    const call = httpCaller(eventsContract, { baseUrl: "http://127.0.0.1:1", token: async () => "dana", renew: async () => false });
+    await expect(call("events", {})).rejects.toBeInstanceOf(NoSignal);
+  });
+  it("renews an ended sign-in once and tries again", async () => {
+    let token = "gone"; let renewed = 0;
+    const call = httpCaller(eventsContract, { baseUrl: `${root}/events/v1`, token: async () => token, renew: async () => { renewed++; token = "dana"; return true; } });
+    expect((await call("me", {})).name).toBe("Dana Sample"); expect(renewed).toBe(1);
+  });
+  it("keeps the written contract up to date", () => { expect(readFileSync("docs/API-CONTRACT.md", "utf8")).toBe(contractDoc()); });
+});

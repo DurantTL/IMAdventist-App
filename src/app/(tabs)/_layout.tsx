@@ -1,0 +1,27 @@
+import { Tabs } from "expo-router";
+import { useLook, useLayout } from "@/ui/theme";
+import type { TabId } from "@/data/person";
+import { Menu } from "@/ui/shell";
+
+/** Every page group must be named here to open. The menu decides which ones a person sees. */
+const pages: TabId[] = ["index", "events", "community", "camp", "family", "club", "classes", "office", "arrive", "care", "campers", "me"];
+
+export default function TabsLayout() {
+  const { c } = useLook();
+  const { nav } = useLayout();
+  return (
+    <Tabs backBehavior="history" screenOptions={{ headerShown: false, tabBarPosition: nav === "bar" ? "bottom" : "left", sceneStyle: { backgroundColor: c.bg }, tabBarHideOnKeyboard: true }}
+      tabBar={({ state, emitter, navigateToTab }) => {
+        const here = state.routes[state.index]!;
+        return <Menu current={here.name} onPick={(t) => {
+          const route = state.routes.find((r) => r.name === t.id);
+          if (!route) return;
+          // Tapping the button you are on goes back to its first page: its own stack listens for this.
+          const e = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+          if (route.key !== here.key && !e.defaultPrevented) navigateToTab(route.key);
+        }} />;
+      }}>
+      {pages.map((name) => <Tabs.Screen key={name} name={name} />)}
+    </Tabs>
+  );
+}

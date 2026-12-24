@@ -1,1 +1,54 @@
-# IMAdventist-App
+# IMAdventist app
+
+One iPhone, iPad and Android app for the Iowa-Missouri Conference of Seventh-day Adventists: events, clubs, community groups
+and Camp Heritage.
+
+**It runs in practice mode.** Everyone in it is made up and nothing leaves the device. It is not in the app stores and is not
+connected to a real system yet.
+
+## What works in practice mode
+
+| For | What they can do |
+| --- | --- |
+| Everyone | Find events, register, show a pass, join the event's community and group chats, report or hide people, larger words, dark colors, delete their account |
+| Parents | Sign permission slips, see progress, sign up for camp, keep the health form, pickup list, packing, store limit, photos, messages with camp |
+| Club directors | Attendance, sign-ups, slip reminders, and one tap to the website for bigger jobs |
+| Teens | Their own classes, progress and supervised groups. No event community |
+| Teachers | Class lists and marks |
+| Conference staff | Event check-in by scan or name, reported messages, group requests |
+| Camp staff | Check-in and going home with signatures, medicines, nurse log, incidents, campers. Each job sees only what it needs |
+
+**Sizes.** The layout follows the window: buttons along the bottom on a phone, down the side on a phone turned sideways, an
+unfolded phone or a small tablet, and a full side menu with lists beside details on a large tablet. Split screen works too.
+
+**No signal.** Check-ins, medicines, messages, attendance and signatures wait on the device and send in order, once each.
+
+## Run it
+
+    npm install
+    npm start            # scan the code with Expo Go on a phone, or press w for a browser
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Types, lint and tests |
+| `npm run build:web && npm run walk` | Uses the app in a browser at eight sizes. Needs Playwright with Chromium |
+| `npm run mock` | Serves the practice data over HTTP, to test the live client |
+| `npm run contract` | Rewrites `docs/API-CONTRACT.md` |
+
+## Put it on phones for testing
+
+Needs a free Expo account and the conference's Apple developer account.
+
+    npx eas-cli@latest init
+    npx eas-cli@latest build --profile practice --platform all
+
+`org.imsda.imadventist` in `app.json` is the app's permanent name in both stores. Confirm it before the first store upload,
+because it can't be changed after that.
+
+## Read next
+
+- [What the app asks each system for](docs/API-CONTRACT.md)
+- [Sign-in, with every option open](docs/SIGN-IN.md)
+- [Connecting to the real systems](docs/CONNECTING.md)
+- [Before the app stores](docs/BEFORE-RELEASE.md)
+- Requests to paste to the other projects: [IMAdventist](docs/requests/imadventist.md), [camp](docs/requests/camp.md)

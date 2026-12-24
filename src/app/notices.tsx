@@ -1,0 +1,17 @@
+import { useRouter, type Href } from "expo-router";
+import { useDo, useRead } from "@/data/app";
+import { Btn, Card, Empty, Loaded, Pill, Row } from "@/ui/kit";
+import { Screen } from "@/ui/shell";
+import { ago } from "@/ui/when";
+
+export default function Notices() {
+  const router = useRouter();
+  const list = useRead("events", "notices", {});
+  const read = useDo("events", "readNotices");
+  const some = list.data?.notices.some((n) => !n.read);
+  return (
+    <Screen back title="Alerts" end={some ? <Btn small label="Mark all read" busy={read.busy} onPress={() => read.run({})} /> : null}>
+      <Loaded from={list}>{({ notices }) => <Card>{notices.length ? notices.map((n, i) => <Row key={n.id} first={i === 0} icon="bell" title={n.text} detail={ago(n.at)} end={n.read ? undefined : <Pill tone="warn">New</Pill>} onPress={() => { router.dismissTo("/"); router.navigate(n.link as Href); }} />) : <Empty icon="bell">Nothing new. Alerts show up here.</Empty>}</Card>}</Loaded>
+    </Screen>
+  );
+}

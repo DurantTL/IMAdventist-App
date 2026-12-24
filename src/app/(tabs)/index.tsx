@@ -1,0 +1,112 @@
+import { useRouter } from "expo-router";
+import { ScrollView, View } from "react-native";
+import { useRead } from "@/data/app";
+import { usePerson } from "@/data/person";
+import type { Todo } from "@/contract/events";
+import { CampBoard, DayPlan } from "@/features/camp-parts";
+import { Avatar, Btn, Card, Cols, Empty, Hero, Loaded, Pill, Poster, Quick, Row, Txt, s } from "@/ui/kit";
+import { Screen, useFollow } from "@/ui/shell";
+import { useLayout, useLook } from "@/ui/theme";
+import { ago, count, shortDay, until } from "@/ui/when";
+
+export default function Home() {
+  const p = usePerson();
+  const home = useRead("events", "home", {}, { enabled: !p.visitor });
+  const today = useRead("camp", "today", {}, { enabled: !!p.campRole });
+  if (p.visitor) return <Visitor />;
+  const todos = [...(today.data?.todos ?? []), ...(home.data?.todos ?? [])];
+  const now = today.data?.plan.find((x) => x.now);
+  return (
+    <Screen hero={p.campRole ? <Hero image="dock" title={now?.title ?? "Good morning"} detail={today.data ? `${today.data.day} · ${today.data.week}` : "Camp Heritage"} />
+      : <Hero image="sunset" title={home.data?.greeting ?? `Hi, ${p.session?.name.split(" ")[0] ?? ""}`} detail={p.me?.roleText} />}>
+      <Cols>
+        <View style={{ gap: 18 }}>
+          {p.campRole ? <CampBoard /> : null}
+          {home.data || today.data ? <FirstUp todos={todos} /> : <Loaded from={home}>{() => null}</Loaded>}
+          {p.campRole ? null : <ComingUp />}
+        </View>
+        <View style={{ gap: 18 }}>
+          {p.campRole ? <DayPlan /> : null}
+          {p.campFamily || p.roles.includes("parent") ? <Children /> : null}
+          <Shortcuts />
+          <WhatsNew />
+        </View>
+      </Cols>
+    </Screen>
+  );
+}
+
+/** One thing first, the rest quietly below. */
+function FirstUp({ todos }: { todos: Todo[] }) {
+  const { c } = useLook();
+  const follow = useFollow();
+  const [first, ...rest] = todos;
+  if (!first) return <Card><Empty>You’re all caught up. New things show up here.</Empty></Card>;
+  return (
+    <Card style={{ padding: 20 }}>
+      <Txt kind="label" color={c.dark ? c.greenText : c.green}>{rest.length ? `First of ${todos.length}` : "One thing left"}</Txt>
+      <Txt kind="h2" style={{ fontSize: 24, lineHeight: 31 }}>{first.title}</Txt>
+      <Txt soft>{first.detail}</Txt>
+      <Btn wide tone="gold" label={first.action} onPress={() => follow(first.link)} />
+      {rest.length ? <View>{rest.map((t, i) => <Row key={t.id + t.link} first={i === 0} icon={t.icon} title={t.title} detail={t.detail} onPress={() => follow(t.link)} />)}</View> : null}
+    </Card>
+  );
+}
+
+function ComingUp() {
+  const router = useRouter();
+  const { width } = useLayout();
+  const events = useRead("events", "events", {});
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={s.between}><Txt kind="h2">Coming up</Txt><Btn tone="link" label="All events" onPress={() => router.navigate("/events")} /></View>
+      <Loaded from={events}>{({ events: list }) => list.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 13 }}>{list.map((e) => <View key={e.id} style={{ width: Math.min(300, width * 0.76) }}><Poster image={e.image} title={e.name} detail={`${e.place} · ${shortDay(e.startsAt)}`} tag={until(e.startsAt)} mark={e.myRegistrationId ? "✓ Going" : undefined} onPress={() => router.navigate(`/events/${e.id}`)} /></View>)}</ScrollView> : <Card><Empty icon="events">No events are posted yet.</Empty></Card>}</Loaded>
+    </View>
+  );
+}
+
+function Children() {
+  const router = useRouter();
+  const family = useRead("events", "family", {});
+  const kids = family.data?.children ?? [];
+  if (!kids.length) return null;
+  return <View style={{ flexDirection: "row", gap: 13 }}>{kids.map((k) => { const n = k.slips.filter((x) => !x.signedAt).length; return <Card key={k.id} style={{ flex: 1, alignItems: "center", gap: 4 }}><Avatar name={k.name} size={74} /><Txt kind="h3" style={{ marginTop: 6 }}>{k.name}</Txt><Txt kind="small" soft center>{k.clubName}</Txt><Pill tone={n ? "warn" : "ok"}>{n ? `${count(n, "slip")} to sign` : "Up to date"}</Pill><Btn tone="link" label={`Open ${k.name}`} onPress={() => router.navigate("/family")} /></Card>; })}</View>;
+}
+
+function Shortcuts() {
+  const router = useRouter();
+  const p = usePerson();
+  const groups = useRead("events", "groups", {});
+  const unread = groups.data?.groups.reduce((n, g) => n + (g.muted ? 0 : g.unread), 0);
+  const items = [
+    p.campRole ? { icon: "alert", label: "Incident", onPress: () => router.navigate("/campers/incident") } : { icon: "pass", label: "Passes", onPress: () => router.navigate("/events/passes") },
+    ...(p.campRole === "director" || p.campRole === "nurse" || p.campRole === "office" || p.campFamily ? [{ icon: "mail", label: "Camp mail", onPress: () => router.navigate("/camp/messages") }] : []),
+    ...(p.campFamily ? [{ icon: "photo", label: "Photos", onPress: () => router.navigate("/camp/photos") }] : []),
+    { icon: "chat", label: "Chats", badge: unread, onPress: () => router.navigate("/community?show=chats") },
+    ...p.tabs.more.slice(0, 1).map((t) => ({ icon: t.icon, label: t.label, onPress: () => router.navigate(t.href as "/") })),
+  ].slice(0, 4);
+  return <Card style={{ paddingVertical: 18 }}><Quick items={items} /></Card>;
+}
+
+function WhatsNew() {
+  const router = useRouter();
+  const feed = useRead("events", "feed", {});
+  const posts = feed.data?.posts.slice(0, 3) ?? [];
+  if (!posts.length) return null;
+  return <Card title="What’s new">{posts.map((x, i) => <Row key={x.id} first={i === 0} lead={<Avatar name={x.author.name} />} title={x.body} detail={`${x.author.name} · ${x.eventName} · ${ago(x.createdAt)}`} onPress={() => router.navigate("/community")} />)}</Card>;
+}
+
+function Visitor() {
+  const router = useRouter();
+  return (
+    <Screen hero={<Hero image="sunset" title="Iowa-Missouri Conference" detail="Events, clubs and camp in one place" />}>
+      <Cols>
+        <View style={{ gap: 18 }}>
+          <Card style={{ padding: 20 }}><Txt kind="h2" style={{ fontSize: 24, lineHeight: 31 }}>Find your event, club or camp</Txt><Txt soft>Look around freely. Sign in to register, see your passes and join your groups.</Txt><Btn wide tone="gold" label="Sign in" onPress={() => router.push("/sign-in")} /></Card>
+          <ComingUp />
+        </View>
+        <Poster image="dock" title="Camp Heritage" detail="Summer camp and retreats" height={230} onPress={() => router.navigate("/camp")} />
+      </Cols>
+    </Screen>
+  );
+}

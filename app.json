@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "IMAdventist",
+    "slug": "imadventist",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "scheme": "imadventist",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#eef3f5",
+    "ios": {
+      "bundleIdentifier": "org.imsda.imadventist",
+      "supportsTablet": true,
+      "requireFullScreen": false,
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "NSCameraUsageDescription": "The camera scans the code on a pass at check-in.",
+        "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"]
+      }
+    },
+    "android": {
+      "package": "org.imsda.imadventist",
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff",
+        "foregroundImage": "./assets/images/android-foreground.png",
+        "monochromeImage": "./assets/images/android-monochrome.png"
+      },
+      "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize",
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR"]
+    },
+    "web": { "output": "single", "favicon": "./assets/images/favicon.png" },
+    "plugins": [
+      ["expo-router", { "asyncRoutes": false }],
+      ["expo-splash-screen", { "backgroundColor": "#003b5c", "image": "./assets/images/splash.png", "imageWidth": 160 }],
+      ["expo-secure-store", { "faceIDPermission": false }],
+      ["expo-camera", { "cameraPermission": "The camera scans the code on a pass at check-in.", "microphonePermission": false, "recordAudioAndroid": false }],
+      ["expo-notifications", { "icon": "./assets/images/alert-icon.png", "color": "#003b5c" }],
+      "expo-asset",
+      "expo-font"
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
+}

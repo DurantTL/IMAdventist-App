@@ -1,0 +1,28 @@
+# Request to the IMAdventist project
+
+_Paste this into the IMAdventist project's chat._
+
+The phone app is started in `DurantTL/IMAdventist-App`. It runs on made-up data and needs an app API from IMSDA-Events. Please
+review the proposal and plan it as issues. Caleb decides what gets built and when.
+
+**Read:** `docs/API-CONTRACT.md` (the section "IMAdventist: events, clubs and community") and `docs/SIGN-IN.md` in that
+repository. The shapes are in `src/contract/events.ts` as zod schemas you can copy.
+
+**Needed first, for events and leader chats**
+
+1. An app address such as `/api/app/v1`, using a bearer token and not the website cookie. It is separate from the partner API and
+   its keys.
+2. `POST /session`: accept a token from the sign-in system, match the attendee account, and give back a short IMSDA Events token.
+   This waits on the sign-in choice. Everything else can be built and tested with a test token.
+3. Read: `me`, `home`, `events`, one event, `registrations` with pass codes, `notices`.
+4. Do: a simple `register`, or `USE_WEBSITE` when the event needs its full form.
+5. `web-link`: a link that works once, lasts about a minute, opens a named page signed in, and still asks for the second step.
+6. Community and groups: the same rules as `modules/community` and `modules/club-chat`, called from the app address. Two things
+   look new: the author's ID on posts and messages, and blocking a person. Both app stores ask for blocking.
+7. `devices`: Apple and Google alerts beside web push, with the same "something is new" wording.
+8. `DELETE /me`: account deletion a person can start themselves.
+
+**Later:** My Club quick jobs, family and slips, classes, event desk, review queue.
+
+**Please tell us** which shapes don't fit what you have, whether a parent account can be linked to its children yet, and anything
+in the contract that breaks one of your rules. Say so in the project and not in a public issue if it is about security.
