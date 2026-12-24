@@ -34,7 +34,7 @@ Expo Go is a free app that opens our app from a computer. The computer must stay
 
 ## 2. An installed app: its own icon, no computer needed
 
-The conference approves this step first. The iPhone build adds the app's permanent name to the conference's Apple account.
+The iPhone build adds the app's permanent name, `org.imsda.imadventist`, to the conference's Apple account.
 
     npx eas-cli@latest init
     npx eas-cli@latest build --profile practice --platform android
@@ -55,7 +55,7 @@ asks for Developer Mode, turn it on under Settings, Privacy & Security.
 Pick a made-up person under sign-in, then check:
 
 - [ ] Morgan (parent): sign a permission slip with a finger, and fill in a health form with the keyboard up
-- [ ] Taylor (youth staff): open event check-in and allow the camera
+- [ ] Two devices: open the event pass as Dana (club director) on one. On the other, scan it as Taylor (youth staff) at check-in
 - [ ] Noel (camp nurse): record a medicine in airplane mode, then turn the signal back on
 - [ ] Me: larger words, dark colors, and turn on phone alerts. Practice mode sends none
 - [ ] Turn the device sideways. On the iPad, try split screen

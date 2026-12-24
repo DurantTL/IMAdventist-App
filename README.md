@@ -40,8 +40,8 @@ unfolded phone or a small tablet, and a full side menu with lists beside details
 [Try it on a phone or tablet](docs/TRY-ON-A-DEVICE.md) has the steps. Expo Go is free and works today. On an iPhone or iPad it
 must be signed in to the same Expo account as the computer. An installed iPhone app needs the conference's paid Apple account.
 
-`org.imsda.imadventist` in `app.json` is the app's permanent name in both stores. Confirm it before the first store upload,
-because it can't be changed after that.
+`org.imsda.imadventist` in `app.json` is the app's permanent name in both stores. It is confirmed, and it
+can't be changed after the first store upload.
 
 ## Read next
 
