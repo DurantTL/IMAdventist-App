@@ -1,0 +1,42 @@
+import type { z } from "zod";
+
+/**
+ * One line per thing the app asks a system for. The same table makes the live client, the practice
+ * data, the mock server and docs/API-CONTRACT.md, so they cannot drift apart.
+ */
+export type Op<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> = {
+  method: "GET" | "POST" | "PUT" | "DELETE";
+  /** `:name` parts are filled from the input. What is left goes in the query (GET) or the JSON body. */
+  path: string;
+  input: I;
+  output: O;
+  note: string;
+  /** Health information: never kept in the saved cache, and the system must ask for a second step. */
+  health?: true;
+  /** Needs a recent second step and is never kept in the saved cache, like health information. */
+  step?: true;
+  /** May wait on the device without a signal. Its input has a `rid`; the system does each rid once. */
+  offline?: true;
+  /** Works without signing in. */
+  open?: true;
+};
+
+export type Contract = Record<string, Op>;
+export type In<C extends Contract, K extends keyof C> = z.input<C[K]["input"]>;
+export type Out<C extends Contract, K extends keyof C> = z.output<C[K]["output"]>;
+
+export const op = <I extends z.ZodType, O extends z.ZodType>(o: Op<I, O>) => o;
+
+/** A plain-language "no" from a system. The message is shown to the person as it is. */
+export class Refusal extends Error {
+  constructor(message: string, readonly code = "REFUSED", readonly status = 400) {
+    super(message);
+    this.name = "Refusal";
+  }
+}
+
+export type Caller<C extends Contract> = <K extends keyof C & string>(name: K, input: In<C, K>) => Promise<Out<C, K>>;
+
+export type Handlers<C extends Contract> = {
+  [K in keyof C]: (account: string | null, input: z.output<C[K]["input"]>) => Out<C, K>;
+};
