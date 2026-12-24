@@ -1,0 +1,134 @@
+/**
+ * Uses the app the way people do, in a real browser, at sizes from a small phone to a large tablet.
+ *   npm run build:web && npm run walk          (needs Playwright with Chromium)
+ * SHOTS=folder saves pictures. It checks the web copy: iPhone and Android need their own look.
+ */
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { serve } from "../tools/serve-web.mjs";
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? "playwright");
+const sizes = { small: [320, 640], phone: [390, 844], sideways: [844, 390], fold: [673, 841], tablet: [820, 1180], tabletWide: [1180, 820], big: [1366, 1024], splitScreen: [507, 1024] };
+const server = await serve(0);
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch();
+const problems = [];
+let looks = 0;
+
+async function person(size, more = {}) {
+  const [width, height] = sizes[size];
+  const context = await browser.newContext({ viewport: { width, height }, ...more });
+  const p = await context.newPage();
+  p.setDefaultTimeout(6000);
+  p.on("pageerror", (e) => problems.push(`${size}: ${e.message}`));
+  // Screens behind the current one stay in the page, marked inert.
+  const seen = (locator) => locator.and(p.locator(":not([inert] *)")).filter({ visible: true });
+  const t = {
+    p, size, seen,
+    tap: (name, n = 0) => seen(p.getByRole("button", { name, exact: true })).nth(n).click(),
+    pick: (name) => seen(p.getByRole("radio", { name, exact: true })).first().click(),
+    tick: (name) => seen(p.getByRole("checkbox", { name })).first().click(),
+    fill: (name, text) => seen(p.getByLabel(name, { exact: true })).first().fill(text),
+    sees: async (text) => seen(p.getByText(text)).first().waitFor(),
+    async menu(name) { await seen(p.getByRole("tab", { name: new RegExp(`^${name}`) })).first().click(); await p.waitForTimeout(250); },
+    async signIn(name) {
+      if (await seen(p.getByRole("button", { name: /Open my page$/ })).count()) { await t.tap(/Open my page$/); await t.tap("Sign out"); await seen(p.getByRole("button", { name: "Sign out" })).last().click(); await t.sees("Iowa-Missouri Conference"); }
+      await t.tap("Sign in"); await t.tap(new RegExp(`^${name}`)); await seen(p.getByRole("button", { name: /Open my page$/ })).first().waitFor(); await p.waitForTimeout(300);
+    },
+    confirm: () => t.tap("Confirm it’s me"),
+    async draw() { const b = await seen(p.getByLabel(/^Signature box/)).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + 40, r.y + 80); await p.mouse.down(); for (let i = 1; i < 8; i++) await p.mouse.move(r.x + 40 + i * 18, r.y + 80 + (i % 2 ? -25 : 25)); await p.mouse.up(); },
+    /** Nothing runs off the side, and nothing is too small to tap. */
+    async look(name) {
+      looks++;
+      await p.waitForTimeout(250);
+      if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${size}-${name}.png` });
+      const found = await p.evaluate(() => {
+        const bad = [], w = innerWidth;
+        const shown = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest("[aria-hidden=true],[inert]");
+        const slides = (e) => { for (let x = e.parentElement; x; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowX) && x.scrollWidth > x.clientWidth + 2 && x.clientWidth < w) return true; return false; };
+        for (const e of document.querySelectorAll('[role=button],[role=tab],[role=radio],[role=checkbox],input,textarea')) { const r = e.getBoundingClientRect(); if (!shown(e) || !r.width || slides(e)) continue; if (r.height < 43.5 || r.width < 43.5) bad.push(`small: ${e.getAttribute("aria-label") ?? e.textContent.slice(0, 30)} ${Math.round(r.width)}x${Math.round(r.height)}`); if (r.right > w + 1 || r.left < -1) bad.push(`off the side: ${e.getAttribute("aria-label") ?? e.textContent.slice(0, 30)}`); }
+        for (const e of document.querySelectorAll("div[dir=auto],span,h1,h2,h3")) { const r = e.getBoundingClientRect(); if (shown(e) && r.width && !slides(e) && (r.right > w + 1.5 || r.left < -1.5)) bad.push(`words off the side: ${e.textContent.slice(0, 40)}`); }
+        return [...new Set(bad)].slice(0, 5);
+      });
+      for (const f of found) problems.push(`${size} ${name}: ${f}`);
+    },
+    done: () => context.close(),
+  };
+  await p.goto(base);
+  await t.sees("Iowa-Missouri Conference");
+  return t;
+}
+
+/** Every main screen for every kind of person. */
+async function tour(size, more) {
+  const t = await person(size, more);
+  await t.look("visitor");
+  for (const [name, menus] of Object.entries({ Morgan: ["Events", "Community", "Camp", "Me"], Dana: ["My Club"], Jo: ["Community", "Classes"], Alex: ["Classes"], Taylor: ["Office"], Sam: ["Arrive", "Health"], Pat: ["Campers"] })) {
+    await t.signIn(name); await t.look(`${name}-home`);
+    for (const m of menus) {
+      await t.menu(m);
+      const ask = t.seen(t.p.getByRole("button", { name: "Confirm it’s me" }));
+      if (await ask.count()) await ask.first().click();
+      await t.p.waitForTimeout(250); await t.look(`${name}-${m}`);
+    }
+  }
+  await t.done();
+}
+
+const jobs = {
+  async leaderWithNoSignal() {
+    const t = await person("phone"); await t.signIn("Dana");
+    await t.menu("Events"); await t.tap(/^Honors Weekend/); await t.sees("Honor classes, worship"); await t.look("event"); await t.pick("Schedule"); await t.sees("Opening worship"); await t.tap("Back"); await t.sees("Register, plan your weekend");
+    await t.tap("Passes"); await t.sees("Riverton Pathfinders"); await t.look("passes");
+    await t.tap(/Alerts/); await t.sees("Mark all read"); await t.tap("Back");
+    await t.p.evaluate(() => 0);
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back");
+    await t.menu("Community"); await t.pick("Chats"); await t.tap(/^Directors lounge/);
+    // Nothing of this group was on the device yet, so it says so plainly instead of showing an empty chat.
+    await t.sees("Could not reach the server"); await t.look("no-signal");
+    await t.tap(/no signal/i); await t.tap("Signal is back"); await t.tap("Back"); await t.tap("Try again"); await t.sees("Does anyone have a spare canopy");
+    await t.tap("Back"); await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back"); await t.menu("Community"); await t.tap(/^Directors lounge/);
+    await t.fill("Message", "We have two canopies."); await t.tap("Send"); await t.sees("Waiting to send"); await t.look("chat-waiting");
+    await t.tap(/1 saved change is waiting/); await t.sees("Chat message"); await t.tap("Signal is back"); await t.sees("Everything has been sent."); await t.tap("Back");
+    await t.sees("We have two canopies.");
+    assert.equal(await t.seen(t.p.getByText("We have two canopies.", { exact: true })).count(), 1);
+    await t.done();
+  },
+  async family() {
+    const t = await person("phone"); await t.signIn("Morgan");
+    await t.tap("Read and sign"); await t.sees("Please read"); await t.tap("Sign and send"); await t.sees("Tick the box to show you have read it.");
+    await t.tick(/^I am the parent/); await t.draw(); await t.look("slip"); await t.tap("Sign and send"); await t.sees("Signed. Your club can see it.");
+    await t.menu("Events"); await t.tap(/^Honors Weekend/); await t.tap("Register"); await t.tap("Add a person"); await t.look("register");
+    await t.seen(t.p.getByLabel("First name", { exact: true })).nth(1).fill("Riley"); await t.pick(/^Tent site/); await t.tap("Register"); await t.sees("Show this at the welcome table."); await t.sees("$50 to pay");
+    await t.menu("Community"); await t.pick("Feed"); await t.tap("Share a post, question, ride or prayer"); await t.tap("I agree"); await t.fill("What would you like to say?", "We can bring apples."); await t.tap("Post"); await t.sees("We can bring apples.");
+    await t.tap("Report"); await t.tick(/^Also hide everything/); await t.look("report"); await t.tap("Send report"); await t.p.waitForTimeout(500);
+    await t.menu("Camp"); await t.tap("Open Riley’s summer"); await t.look("summer"); await t.tick(/^Bible/); await t.tap(/^Check the health form/); await t.confirm(); await t.sees("Medicines at camp"); await t.look("health-form");
+    await t.fill("Allergies", "Peanuts and bee stings"); await t.tick(/^I am the parent/); await t.tap("Save and sign"); await t.sees("Riley is ready");
+    const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100, "screens are saved for no signal"); assert(!/bee sting/i.test(saved), "health details are not in the saved screens");
+    await t.done();
+  },
+  async campDesk() {
+    const t = await person("tabletWide"); await t.signIn("Kim"); await t.menu("Arrive"); await t.confirm();
+    await t.tap(/^Harper V/); await t.sees("Send the family to the nurse next."); for (let i = 0; i < 4; i++) await t.seen(t.p.getByRole("radio", { name: "No", exact: true })).nth(i).click();
+    await t.fill("Parent’s full name", "Sample Parent"); await t.draw(); await t.look("check-in"); await t.tap("Check Harper in"); await t.sees("Harper is checked in.");
+    await t.signIn("Noel"); await t.menu("Health"); await t.confirm(); await t.sees("Medicines to count"); await t.look("nurse"); await t.tap("Count"); await t.tap("Count", 1); await t.tap("Not brought", 0).catch(() => {}); await t.look("count");
+    await t.seen(t.p.getByRole("button", { name: "Not brought" })).count().then(async (n) => { if (n) await t.tap("Not brought"); }); await t.tap("Save count"); await t.sees("Counted.");
+    await t.tap("Given"); await t.p.waitForTimeout(400); await t.pick("All today"); await t.sees(/^Given \d/);
+    await t.menu("Arrive"); await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tap("Send Nova home"); await t.sees("Check their photo ID first."); await t.tick(/photo ID$/); await t.tick(/^Antibiotic/); await t.look("going-home"); await t.tap("Send Nova home"); await t.sees("Nova is signed out.");
+    await t.done();
+  },
+  async office() {
+    const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Quinn T. is checked in."); await t.tap("Close", 1);
+    await t.tap(/^Check in all/); await t.sees("All here"); await t.look("desk"); await t.done();
+  },
+  async teen() {
+    const t = await person("phone"); await t.signIn("Jo"); await t.menu("Community"); assert.equal(await t.seen(t.p.getByRole("radio", { name: "Feed" })).count(), 0, "teens have no event feed");
+    await t.tap(/^TLT team/); await t.tap("I agree"); await t.sees("Their parents can read it."); await t.look("teen-chat"); await t.done();
+  },
+};
+
+const all = [...Object.entries(jobs), ...Object.keys(sizes).map((s) => [`tour ${s}`, () => tour(s)]), ["tour dark", () => tour("phone", { colorScheme: "dark" })]];
+const only = process.env.ONLY;
+await Promise.all([0, 1, 2, 3].map(async () => { for (let next; (next = all.shift());) { const [name, run] = next; if (only && !name.includes(only)) continue; const at = Date.now(); try { await run(); console.log(`ok    ${name} (${Math.round((Date.now() - at) / 1000)}s)`); } catch (e) { if (process.env.SHOTS) await Promise.all(browser.contexts().map((c, i) => c.pages()[0]?.screenshot({ path: `${process.env.SHOTS}/FAILED-${name}-${i}.png` }).catch(() => {}))); problems.push(`${name}: ${e.message.split("\n").slice(0, 3).join(" ")} ${e.stack?.match(/walk\.mjs:\d+:\d+/g)?.slice(0, 3).join(" ")}`); console.log(`FAIL  ${name}`); } } }));
+await browser.close(); server.close();
+console.log(`${looks} screens looked at.`);
+if (problems.length) { console.log([...new Set(problems)].join("\n")); process.exit(1); }

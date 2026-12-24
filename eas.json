@@ -1,0 +1,9 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "development": { "developmentClient": true, "distribution": "internal", "env": { "EXPO_PUBLIC_DATA": "practice" } },
+    "practice": { "distribution": "internal", "android": { "buildType": "apk" }, "env": { "EXPO_PUBLIC_DATA": "practice" } },
+    "live": { "autoIncrement": true, "env": { "EXPO_PUBLIC_DATA": "live", "EXPO_PUBLIC_SIGN_IN": "browser", "EXPO_PUBLIC_AREAS": "events,community" } }
+  },
+  "submit": { "live": {} }
+}

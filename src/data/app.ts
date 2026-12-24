@@ -40,7 +40,7 @@ export function call<S extends SystemName, K extends keyof Contracts[S] & string
 }
 const opOf = (system: SystemName, name: string) => (contracts[system] as Contract)[name]!;
 
-/* ---------- messages at the bottom of the screen ---------- */
+/* ---------- short messages on the screen ---------- */
 export type Toast = { text: string; bad: boolean; key: number };
 export const toast = store<Toast | null>(null);
 export const say = (text: string, bad = false) => toast.set({ text, bad, key: Date.now() });
@@ -109,7 +109,8 @@ export function useDo<S extends SystemName, K extends keyof Contracts[S] & strin
     onSuccess: (answer) => {
       if (answer === null) say("No signal. Saved here and will send by itself.");
       else if (options.done) say(options.done);
-      return queries.invalidateQueries();
+      // Not waited for: the job is done, and the screens catch up by themselves.
+      void queries.invalidateQueries();
     },
     onError: (e) => say(explain(e), true),
   });

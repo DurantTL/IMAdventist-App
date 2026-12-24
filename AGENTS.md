@@ -1,3 +1,40 @@
+# IMAdventist app: rules for agents
+
+For Codex, Claude and any other agent. The owner is Caleb Durant, the Communication Director.
+
+## Rules
+
+- **This repository is public.** Never write a security weakness, a real name, a password or a key into it, its issues or
+  its pull requests. Never copy anything in from the private camp repository.
+- **Made-up data only.** No real attendee, camper, medical or payment data, in code, tests or pictures.
+- **Only a person** approves merging, store releases, live settings, prices, bulk messages, medical data handling and
+  insurance rules. Wording about children, photos or consent needs a legal check before it goes live.
+- **Not decided:** the sign-in system. Keep every way open (`docs/SIGN-IN.md`). Do not build a screen that needs one of them.
+- **Two systems.** Events and camp are separate. Health information never moves from one to the other, and the app never
+  copies it across.
+- **Plain language.** Short words and short sentences on every screen, in docs and in pull requests.
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `src/contract/` | What the app asks each system for. Change it here first, then run `npm run contract` |
+| `src/practice/` | Made-up people and data that follow the contract |
+| `src/data/` | Live client, saved screens, work waiting for a signal, sign-in state |
+| `src/sign-in/` | One file for each way to sign in |
+| `src/ui/` | Look, layout and shared parts. `theme.ts` holds colors and sizes |
+| `src/features/`, `src/app/` | Bigger parts, and one file for each screen |
+
+A new page group under `src/app/(tabs)/` must also be named in its `_layout.tsx`, or it does not open.
+
+## Checks before a pull request
+
+`npm run check` (types, lint, tests), then `npm run build:web && npm run walk` when a screen changed. The walk checks for
+words or buttons off the side and for buttons under 44 points, from 320 points wide to a large tablet. Report each check as
+passed, failed or not run.
+
+---
+
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
 ## Expo has changed — do not trust your training data
