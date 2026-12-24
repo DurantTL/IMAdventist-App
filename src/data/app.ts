@@ -29,6 +29,7 @@ const live = <C extends Contract>(contract: C, system: SystemName, baseUrl: stri
   baseUrl, token: () => systemToken(system, person), renew,
 });
 const who = () => session.get()?.personId ?? null;
+const hasStep = () => !!session.get()?.steppedUpAt;
 const callersFor = (person: string | null): { [S in SystemName]: Caller<Contracts[S]> } => (practice
   ? { events: practice.events.caller(() => person, 120), camp: practice.camp.caller(() => person, 120) }
   : { events: live(eventsContract, "events", config.eventsUrl, person), camp: live(campContract, "camp", config.campUrl, person) });
@@ -61,13 +62,16 @@ export const maySave = (key: readonly unknown[]) => { const [, system, name] = k
 
 export function useRead<S extends SystemName, K extends keyof Contracts[S] & string>(system: S, name: K, input: In<Contracts[S], K>, options: { enabled?: boolean; every?: number } = {}) {
   const person = useSyncExternalStore(session.watch, who, who);
+  const stepDone = useSyncExternalStore(session.watch, hasStep, hasStep);
+  const op = opOf(system, name);
   return useQuery({
     queryKey: [person ?? "visitor", system, name, input] as const,
     queryFn: () => call(system, name, input, person),
-    enabled: (options.enabled ?? true) && (!!person || !!opOf(system, name).open),
+    // Asking before the second step only brings back a "no", so health and rosters wait for it.
+    enabled: (options.enabled ?? true) && (!!person || !!op.open) && (stepDone || !(op.health || op.step)),
     refetchInterval: options.every,
     // Leaving a health screen drops what it showed.
-    ...(opOf(system, name).health ? { gcTime: 60_000 } : {}),
+    ...(op.health ? { gcTime: 60_000 } : {}),
   });
 }
 

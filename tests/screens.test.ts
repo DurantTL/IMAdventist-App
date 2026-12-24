@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { people } from "@/practice/accounts";
 import { practiceCamp } from "@/practice/camp";
 import { practiceEvents } from "@/practice/events";
+import { linkOpen } from "@/data/areas";
 import { tabsFor } from "@/data/person";
 import { layoutFor, palettes } from "@/ui/theme";
 import { maySave } from "@/data/app";
@@ -43,6 +44,12 @@ describe("what is saved on the device", () => {
   });
 });
 describe("links from the systems", () => {
+  it("stay closed when a release has not opened that area", () => {
+    const open = new Set(["events", "community"] as const);
+    for (const l of ["/", "/me/hidden", "/events/honors/register", "/community?show=chats", "web:club:reports"]) expect(linkOpen(l, open), l).toBe(true);
+    for (const l of ["/camp", "/camp?week=jr1", "/family/slip/x", "/club", "/classes", "/office/review", "/arrive/x", "/care", "/campers/incident"]) expect(linkOpen(l, open), l).toBe(false);
+    expect(linkOpen("/camp/messages", new Set(["campStaff"] as const))).toBe(true);
+  });
   it("open a page that exists", () => {
     const events = practiceEvents(), camp = practiceCamp();
     const links = people.flatMap((p) => [...(events.run(p.id, "home", {}) as { todos: { link: string }[] }).todos, ...(events.run(p.id, "notices", {}) as { notices: { link: string }[] }).notices, ...(p.camp ? (camp.run(p.id, "today", {}) as { todos: { link: string }[] }).todos : [])].map((x) => x.link));

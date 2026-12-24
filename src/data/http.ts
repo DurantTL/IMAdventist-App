@@ -35,7 +35,11 @@ export function httpCaller<C extends Contract>(contract: C, o: HttpOptions): Cal
     const op = contract[name]!;
     const { url, body } = request(o.baseUrl, op, raw);
     const once = async () => {
-      const token = await o.token();
+      const token = await o.token().catch((e: unknown) => {
+        // Someone with no account in this system can still read what anyone can read.
+        if (op.open && e instanceof Refusal && e.status < 500 && e.status !== 429) return null;
+        throw e;
+      });
       if (!token && !op.open) throw new Refusal("Sign in first.", "SIGN_IN_REQUIRED", 401);
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), o.timeout ?? 15_000);

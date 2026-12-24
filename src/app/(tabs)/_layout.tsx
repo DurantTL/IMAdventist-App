@@ -1,9 +1,11 @@
 import { Tabs } from "expo-router";
 import { useLook, useLayout } from "@/ui/theme";
+import { groupOpen } from "@/data/areas";
 import type { TabId } from "@/data/person";
 import { Menu } from "@/ui/shell";
 
-/** Every page group must be named here to open. The menu decides which ones a person sees. */
+/** Every page group must be named here to open. The menu decides which ones a person sees,
+ *  and a group this release has not opened can't be reached by a link either. */
 const pages: TabId[] = ["index", "events", "community", "camp", "family", "club", "classes", "office", "arrive", "care", "campers", "me"];
 
 export default function TabsLayout() {
@@ -21,7 +23,7 @@ export default function TabsLayout() {
           if (route.key !== here.key && !e.defaultPrevented) navigateToTab(route.key);
         }} />;
       }}>
-      {pages.map((name) => <Tabs.Screen key={name} name={name} />)}
+      {pages.map((name) => <Tabs.Protected key={name} guard={groupOpen(name)}><Tabs.Screen name={name} /></Tabs.Protected>)}
     </Tabs>
   );
 }

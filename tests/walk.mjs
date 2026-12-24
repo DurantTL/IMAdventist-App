@@ -116,6 +116,16 @@ const jobs = {
     await t.menu("Arrive"); await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tap("Send Nova home"); await t.sees("Check their photo ID first."); await t.tick(/photo ID$/); await t.tick(/^Antibiotic/); await t.look("going-home"); await t.tap("Send Nova home"); await t.sees("Nova is signed out.");
     await t.done();
   },
+  async formKeptBehindSecondStep() {
+    const t = await person("tabletWide"); await t.signIn("Kim"); await t.menu("Arrive"); await t.confirm();
+    await t.tap(/^Emerson L/); await t.fill("Parent’s full name", "Sample Parent"); await t.draw();
+    // Three minutes in another app: the second step is forgotten.
+    await t.p.evaluate(() => { const go = (s) => { Object.defineProperty(document, "visibilityState", { value: s, configurable: true }); Object.defineProperty(document, "hidden", { value: s === "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }; const now = Date.now; go("hidden"); Date.now = () => now() + 180_000; go("visible"); });
+    await t.sees("Confirm it’s you"); await t.look("covered");
+    const covered = await t.p.getByLabel("Parent’s full name", { exact: true }).evaluate((e) => !!e.closest('[aria-hidden="true"]')); assert(covered, "the form is covered");
+    await t.confirm(); assert.equal(await t.seen(t.p.getByLabel("Parent’s full name", { exact: true })).first().inputValue(), "Sample Parent");
+    await t.done();
+  },
   async office() {
     const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Quinn T. is checked in."); await t.tap("Close", 1);
     await t.tap(/^Check in all/); await t.sees("All here"); await t.look("desk"); await t.done();

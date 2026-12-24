@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { campContract } from "@/contract/camp";
+import { Refusal } from "@/contract/core";
 import { eventsContract } from "@/contract/events";
 import { httpCaller, NoSignal } from "@/data/http";
 import { mockServer } from "../tools/mock-server";
@@ -116,6 +117,12 @@ describe("camp", () => {
 });
 
 describe("the live client", () => {
+  it("shows public information to someone with no account in that system", async () => {
+    const refused = (status: number) => httpCaller(campContract, { baseUrl: `${root}/camp/v1`, token: async () => { throw new Refusal("You do not have a camp account.", "NO_ACCOUNT", status); }, renew: async () => false });
+    expect((await refused(403)("info", {})).weeks.length).toBeGreaterThan(0);
+    await expect(refused(403)("children", {})).rejects.toMatchObject({ code: "NO_ACCOUNT" });
+    await expect(refused(500)("info", {})).rejects.toMatchObject({ status: 500 });
+  });
   it("tells no signal apart from a no", async () => {
     const call = httpCaller(eventsContract, { baseUrl: "http://127.0.0.1:1", token: async () => "dana", renew: async () => false });
     await expect(call("events", {})).rejects.toBeInstanceOf(NoSignal);
