@@ -1,6 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { config } from "@/config";
 
 /** Ordinary storage for things that are not secret. */
 export const keep = {
@@ -36,6 +38,38 @@ export const vault = {
     await SecureStore.deleteItemAsync(`${key}.n`);
     for (let i = 0; i < n; i++) await SecureStore.deleteItemAsync(`${key}.${i}`);
   },
+};
+
+let key: Promise<Crypto.AESEncryptionKey> | null = null;
+const deviceKey = () => (key ??= (async () => {
+  const have = await SecureStore.getItemAsync("device-key");
+  if (have) return Crypto.AESEncryptionKey.import(have, "hex");
+  const made = await Crypto.AESEncryptionKey.generate();
+  await SecureStore.setItemAsync("device-key", await made.encoded("hex"), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+  return made;
+})().catch((e) => { key = null; throw e; }));
+let line: Promise<unknown> = Promise.resolve();
+/** Saves happen one after another, so an older save never lands on top of a newer one. */
+const inLine = <T>(job: () => Promise<T>) => { const next = line.then(job, job); line = next.catch(() => {}); return next; };
+
+/**
+ * Saved screens and unsent work, encrypted with a key that stays in the phone's secure storage. A
+ * browser has nowhere safe for a key, so there only practice data is kept.
+ */
+export const sealed = {
+  async getItem(name: string): Promise<string | null> {
+    try {
+      const text = await AsyncStorage.getItem(name);
+      if (!text || !secure) return config.practice ? text : null;
+      return new TextDecoder().decode(await Crypto.aesDecryptAsync(Crypto.AESSealedData.fromCombined(text), await deviceKey()) as Uint8Array);
+    } catch { return null; }
+  },
+  setItem: (name: string, text: string) => inLine(async () => {
+    if (!secure) { if (config.practice) await AsyncStorage.setItem(name, text); return; }
+    const shut = await Crypto.aesEncryptAsync(new TextEncoder().encode(text), await deviceKey());
+    await AsyncStorage.setItem(name, await shut.combined("base64") as string);
+  }),
+  removeItem: (name: string) => inLine(() => AsyncStorage.removeItem(name)),
 };
 
 /** A small value the screens can watch. */

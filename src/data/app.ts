@@ -1,7 +1,6 @@
 import NetInfo from "@react-native-community/netinfo";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
 import { MutationCache, QueryCache, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
 import { useCallback, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -13,9 +12,9 @@ import { practiceCamp, type CampDb } from "@/practice/camp";
 import { practiceEvents, type EventsDb } from "@/practice/events";
 import type { SystemName } from "@/sign-in/types";
 import { httpCaller, NoSignal } from "./http";
-import { keep, store } from "./keep";
+import { keep, sealed, store } from "./keep";
 import { Outbox, type Waiting } from "./outbox";
-import { forgetStep, openSaved, renew, session, setSession, driverFor, systemToken } from "./session";
+import { forgetStep, openSaved, renew, session, setSession, driverFor, steppedUp, systemToken } from "./session";
 
 /* ---------- the two systems: practice data or the real ones ---------- */
 type Contracts = { events: EventsContract; camp: CampContract };
@@ -26,17 +25,17 @@ const practice = config.practice ? { events: practiceEvents(), camp: practiceCam
 export const noSignal = store(false);
 export const useNoSignal = () => useSyncExternalStore(noSignal.watch, noSignal.get, noSignal.get);
 
-const live = <C extends Contract>(contract: C, system: SystemName, baseUrl: string): Caller<C> => httpCaller(contract, {
-  baseUrl, token: () => systemToken(system), renew,
+const live = <C extends Contract>(contract: C, system: SystemName, baseUrl: string, person: string | null): Caller<C> => httpCaller(contract, {
+  baseUrl, token: () => systemToken(system, person), renew,
 });
 const who = () => session.get()?.personId ?? null;
-const callers: { [S in SystemName]: Caller<Contracts[S]> } = practice
-  ? { events: practice.events.caller(who, 120), camp: practice.camp.caller(who, 120) }
-  : { events: live(eventsContract, "events", config.eventsUrl), camp: live(campContract, "camp", config.campUrl) };
+const callersFor = (person: string | null): { [S in SystemName]: Caller<Contracts[S]> } => (practice
+  ? { events: practice.events.caller(() => person, 120), camp: practice.camp.caller(() => person, 120) }
+  : { events: live(eventsContract, "events", config.eventsUrl, person), camp: live(campContract, "camp", config.campUrl, person) });
 
-export function call<S extends SystemName, K extends keyof Contracts[S] & string>(system: S, name: K, input: In<Contracts[S], K>): Promise<Out<Contracts[S], K>> {
+export function call<S extends SystemName, K extends keyof Contracts[S] & string>(system: S, name: K, input: In<Contracts[S], K>, person: string | null = who()): Promise<Out<Contracts[S], K>> {
   if (practice && noSignal.get()) return Promise.reject(new NoSignal());
-  return callers[system](name, input);
+  return callersFor(person)[system](name, input);
 }
 const opOf = (system: SystemName, name: string) => (contracts[system] as Contract)[name]!;
 
@@ -56,7 +55,7 @@ export const queries = new QueryClient({
     mutations: { networkMode: "always" },
   },
 });
-export const persister = createAsyncStoragePersister({ storage: AsyncStorage, key: "saved-screens" });
+export const persister = createAsyncStoragePersister({ storage: sealed, key: "saved-screens" });
 /** Health information and club rosters are never written to the saved copy, in practice or for real. */
 export const maySave = (key: readonly unknown[]) => { const [, system, name] = key as [string, SystemName, string]; const op = opOf(system, name); return !op.health && !op.step; };
 
@@ -64,7 +63,7 @@ export function useRead<S extends SystemName, K extends keyof Contracts[S] & str
   const person = useSyncExternalStore(session.watch, who, who);
   return useQuery({
     queryKey: [person ?? "visitor", system, name, input] as const,
-    queryFn: () => call(system, name, input),
+    queryFn: () => call(system, name, input, person),
     enabled: (options.enabled ?? true) && (!!person || !!opOf(system, name).open),
     refetchInterval: options.every,
     // Leaving a health screen drops what it showed.
@@ -75,15 +74,20 @@ export function useRead<S extends SystemName, K extends keyof Contracts[S] & str
 /* ---------- doing ---------- */
 export const outbox = new Outbox({
   person: who, keepHealth: config.keepHealthOnDevice,
-  save: (list) => { void keep.write("waiting", list); },
-  send: (w) => call(w.system, w.name as never, w.input as never),
+  save: (list) => { void sealed.setItem("waiting", JSON.stringify(list)).catch(() => say("This device could not save your work. Keep the app open until it sends.", true)); },
+  send: (w) => call(w.system, w.name as never, w.input as never, w.person),
+  needsStep: () => { forgetStep(); stepWanted.set(true); },
   changed: (list, sent) => { waiting.set(list); if (sent) void queries.invalidateQueries(); },
 });
 const waiting = store<Waiting[]>([]);
+/** True when saved work can't go out until the person does the second step again. */
+export const stepWanted = store(false);
+export const useStepWanted = () => useSyncExternalStore(stepWanted.watch, stepWanted.get, stepWanted.get);
+/** With a name: work of that kind still on its way. Without one: everything, with what was refused. */
 export function useWaiting(name?: string) {
   const all = useSyncExternalStore(waiting.watch, waiting.get, waiting.get);
   const person = useSyncExternalStore(session.watch, who, who);
-  return all.filter((w) => w.person === person && (!name || w.name === name));
+  return all.filter((w) => w.person === person && (!name || (w.name === name && !w.refused)));
 }
 export const newRid = () => Crypto.randomUUID();
 
@@ -95,19 +99,22 @@ export function useDo<S extends SystemName, K extends keyof Contracts[S] & strin
   const op = opOf(system, name);
   const m = useMutation({
     mutationFn: async (input: In<Contracts[S], K>): Promise<Out<Contracts[S], K> | null> => {
+      // Whoever pressed the button, even if someone else signs in before this finishes.
+      const person = who();
       const wait = () => {
-        outbox.add({ id: (input as { rid: string }).rid, person: who()!, system, name, input: input as Record<string, unknown>, label: options.label ?? "Your change", health: !!op.health });
+        outbox.add({ id: (input as { rid: string }).rid, person: person!, system, name, input: input as Record<string, unknown>, label: options.label ?? "Your change", health: !!op.health });
         return null;
       };
       // Earlier work goes first, so nothing arrives out of order.
-      if (op.offline && outbox.mine().some((w) => !w.refused)) { await outbox.flush(); if (outbox.mine().some((w) => !w.refused)) return wait(); }
-      try { return await call(system, name, input); } catch (e) {
+      const earlier = () => outbox.mine().some((w) => !w.refused && w.system === system);
+      if (op.offline && earlier()) { await outbox.flush(); if (earlier()) return wait(); }
+      try { return await call(system, name, input, person); } catch (e) {
         if (e instanceof NoSignal && op.offline) return wait();
         throw e;
       }
     },
     onSuccess: (answer) => {
-      if (answer === null) say("No signal. Saved here and will send by itself.");
+      if (answer === null) say(op.health && !config.keepHealthOnDevice ? "Not sent yet. Keep the app open until it sends." : "No signal. Saved here and will send by itself.");
       else if (options.done) say(options.done);
       // Not waited for: the job is done, and the screens catch up by themselves.
       void queries.invalidateQueries();
@@ -130,12 +137,12 @@ export async function start() {
     practice.events.onChange((db) => { void keep.write("practice-events", { v: 1, db }); });
     practice.camp.onChange((db) => { void keep.write("practice-camp", { v: 1, day: new Date().toDateString(), db }); });
   }
-  outbox.load((await keep.read<Waiting[]>("waiting")) ?? []);
+  outbox.load(JSON.parse(await sealed.getItem("waiting") ?? "[]") as Waiting[]);
   await openSaved();
   const again = () => { void outbox.flush().then((n) => { if (n) say(n === 1 ? "1 saved change was sent." : `${n} saved changes were sent.`); }); };
   NetInfo.addEventListener((s) => { if (s.isConnected) again(); });
   noSignal.watch(() => { if (!noSignal.get()) again(); });
-  session.watch(again);
+  session.watch(() => { if (steppedUp(session.get())) stepWanted.set(false); again(); });
   setInterval(() => { if (AppState.currentState === "active" && outbox.mine().some((w) => !w.refused)) again(); }, 20_000);
   let leftAt = 0;
   AppState.addEventListener("change", (state) => {
@@ -143,10 +150,19 @@ export async function start() {
   });
 }
 
+async function stopAlerts() {
+  const device = await keep.read<{ platform: "ios" | "android"; token: string }>("alert-device");
+  if (!device) return;
+  try { await call("events", "saveDevice", { ...device, on: false }); } catch { /* The system also stops when the sign-in is gone. */ }
+  await keep.drop("alert-device");
+}
+
 /** Clears this person's saved screens from the device. Unsent work is dropped only after they were warned. */
 export async function signOut() {
   const s = session.get();
   if (!s) return;
+  // Alerts for this person must stop reaching a device someone else may pick up.
+  await Promise.race([stopAlerts(), new Promise((r) => setTimeout(r, 3000))]);
   outbox.dropAll(s.personId);
   await setSession(null);
   queries.clear();

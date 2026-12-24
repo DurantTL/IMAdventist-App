@@ -62,7 +62,8 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test",
     "build:web": "expo export --platform web",
-    "walk": "node tests/walk.mjs"
+    "walk": "node tests/walk.mjs",
+    "one-page": "node tools/one-page.mjs"
   },
   "private": true
 }

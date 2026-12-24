@@ -15,6 +15,8 @@ export type Session = {
   way: SignInWay;
   /** When the second step was last done. */
   steppedUpAt: number;
+  /** The sign-in system will not renew this. The person signs in again, and their unsent work is kept. */
+  ended?: true;
 };
 
 /** One way to sign in. The screens know only this, so the choice of sign-in system can change freely. */
@@ -23,6 +25,7 @@ export interface Driver {
   signIn(input: { way: SignInWay; id: string; secret: string; challenge: string | null }): Promise<Session | null>;
   /** Sends a texted or emailed code. */
   sendCode?(way: "text" | "email", id: string): Promise<{ challenge: string; hint: string }>;
+  /** Null means refused for good. No signal is thrown instead, so nobody is signed out by a weak connection. */
   renew(session: Session): Promise<Session | null>;
   /** A fresh second step, asked for by rosters and health screens. Null means the person backed out. */
   stepUp(session: Session, code: string): Promise<Session | null>;

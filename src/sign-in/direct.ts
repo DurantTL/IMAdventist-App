@@ -1,4 +1,5 @@
 import { config } from "@/config";
+import { Refusal } from "@/contract/core";
 import { postJson, tradeForSystemToken } from "./systems";
 import type { Driver, Session } from "./types";
 
@@ -15,7 +16,10 @@ export const directDriver: Driver = {
   },
   async renew(s) {
     if (!s.refresh) return null;
-    try { return { ...session(await postJson<Made>(at("/renew"), { refresh: s.refresh }), s.way), steppedUpAt: s.steppedUpAt }; } catch { return null; }
+    try { return { ...session(await postJson<Made>(at("/renew"), { refresh: s.refresh }), s.way), steppedUpAt: s.steppedUpAt }; } catch (e) {
+      if (e instanceof Refusal && e.status < 500 && e.status !== 429) return null;
+      throw e;
+    }
   },
   async stepUp(s, code) { return session(await postJson<Made>(at("/second-step"), { code }, s.access), s.way); },
   systemToken: tradeForSystemToken,

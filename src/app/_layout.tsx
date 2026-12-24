@@ -1,4 +1,9 @@
-import { NotoSans_400Regular, NotoSans_600SemiBold, NotoSans_700Bold, NotoSans_800ExtraBold, useFonts } from "@expo-google-fonts/noto-sans";
+// One weight at a time: the package's main file would put all eighteen in the app.
+import { NotoSans_400Regular } from "@expo-google-fonts/noto-sans/400Regular";
+import { NotoSans_600SemiBold } from "@expo-google-fonts/noto-sans/600SemiBold";
+import { NotoSans_700Bold } from "@expo-google-fonts/noto-sans/700Bold";
+import { NotoSans_800ExtraBold } from "@expo-google-fonts/noto-sans/800ExtraBold";
+import { useFonts } from "expo-font";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Stack, ThemeProvider, DefaultTheme, DarkTheme } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";

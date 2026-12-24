@@ -28,6 +28,9 @@ Set `EXPO_PUBLIC_SIGN_IN` to one or more of these, in the order to show them.
 **Browser sign-in** uses the authorization code flow with PKCE, a public client (no secret), and `nonce`. The return address is
 `imadventist://signed-in`. The app asks for `openid profile email offline_access`.
 
+**Shared tablets.** The app always asks the sign-in page who it is (`prompt=login`). Signing out revokes the refresh token, clears that
+person's saved screens and unsent work, and turns off their alerts on that device.
+
 **The second step.** Club rosters and health screens ask for one that is at most 15 minutes old. With `browser`, the app opens the
 page again with `max_age=300` and asks for `acr` `urn:imsda:acr:2step`. It is also forgotten when the app starts, and after two
 minutes in the background. The system must check `acr` and `auth_time` itself: the app's own check is only a courtesy.

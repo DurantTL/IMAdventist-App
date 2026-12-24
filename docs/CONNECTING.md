@@ -33,3 +33,8 @@ name, so never put it on the internet.
 
 The app asks for permission only when a person turns alerts on, and sends the system the phone's own Apple or Google address
 (`PUT /devices`). The system sends the alert to Apple or Google itself. An alert says only that something is new.
+
+## What a phone keeps
+
+Saved screens and unsent work are encrypted, with a key in the phone's secure storage. Health information and club rosters are never in
+the saved screens. Unsent health work is held in memory only, so the app says to stay open until it sends.

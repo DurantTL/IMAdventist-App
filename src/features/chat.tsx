@@ -58,7 +58,8 @@ export function Chat({ groupId, onLeft }: { groupId: string; onLeft: () => void 
           </View>
         </View>
       )}
-      <Actions m={open} groupId={groupId} admin={me.admin} canReact={!me.readOnly} onClose={() => setOpen(null)} onAnswer={(m) => { setAnswer(m); setOpen(null); }} onReport={(m) => { setOpen(null); setReport({ kind: "message", id: m.id, groupId, author: m.author }); }} />
+      {/* An iPhone drops a panel that opens while another is closing, so the report waits for it. */}
+      <Actions m={open} groupId={groupId} admin={me.admin} canReact={!me.readOnly} onClose={() => setOpen(null)} onAnswer={(m) => { setAnswer(m); setOpen(null); }} onReport={(m) => { setOpen(null); setTimeout(() => setReport({ kind: "message", id: m.id, groupId, author: m.author }), 400); }} />
       <ReportSheet what={report} onClose={() => setReport(null)} />
       <Settings open={settings} groupId={groupId} level={me.notify} onClose={() => setSettings(false)} onLeft={onLeft} />
     </View>

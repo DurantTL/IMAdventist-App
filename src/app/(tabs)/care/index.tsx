@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import { newRid, useDo, useRead, useWaiting } from "@/data/app";
 import { useCampers } from "@/features/camp-parts";
@@ -43,10 +43,18 @@ function Round() {
   const round = useRead("camp", "round", {}, { every: 20_000 });
   const record = useDo("camp", "recordDose", { label: "Medicine" });
   const waiting = useWaiting("recordDose");
+  // One answer at a time for each dose, however fast the taps come.
+  const saving = useRef(new Set<string>());
+  const dose = async (doseId: string, status: "given" | "refused" | "missed" | "due") => {
+    if (saving.current.has(doseId)) return;
+    saving.current.add(doseId);
+    await record.run({ doseId, status, rid: newRid() });
+    saving.current.delete(doseId);
+  };
   const [which, setWhich] = useState<"due" | "all">("due");
   return (
     <Loaded from={round}>{({ doses: raw }) => {
-      const doses = raw.map((d) => { const w = waiting.filter((x) => x.input.doseId === d.id).at(-1); return w ? { ...d, status: w.input.status as typeof d.status, when: w.refused ? "needs a look" : "waiting to send", late: true } : { ...d, late: false }; });
+      const doses = raw.map((d) => { const w = waiting.filter((x) => x.input.doseId === d.id).at(-1); return w ? { ...d, status: w.input.status as typeof d.status, when: "waiting to send", late: true } : { ...d, late: false }; });
       const shown = doses.filter((d) => which === "all" || d.status === "due");
       const times = [...new Set(shown.map((d) => d.time))];
       return (
@@ -57,8 +65,8 @@ function Round() {
           {times.map((t) => <Card key={t} title={t}>{shown.filter((d) => d.time === t).map((d, i) => (
             <View key={d.id} style={{ gap: 11, paddingTop: i ? 13 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
               <View style={[s.line, { alignItems: "flex-start", gap: 13 }]}><Avatar name={d.camper} size={62} /><View style={[s.flex, { gap: 3 }]}><Txt kind="h3">{d.camper}</Txt><Txt>{d.medicine} · {d.dose}</Txt><Txt kind="small" soft>{d.cabin}</Txt>{d.allergies ? <Pill tone="bad">{`Allergy: ${d.allergies}`}</Pill> : null}</View></View>
-              {d.status === "due" ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Given" onPress={() => record.run({ doseId: d.id, status: "given", rid: newRid() })} /><Btn label="Refused" onPress={() => record.run({ doseId: d.id, status: "refused", rid: newRid() })} /><Btn label="Missed" onPress={() => record.run({ doseId: d.id, status: "missed", rid: newRid() })} /></View>
-                : <View style={s.between}><Pill tone={d.late ? "warn" : d.status === "given" ? "ok" : "bad"}>{`${words[d.status]} ${d.when}`}</Pill>{d.late ? null : <Btn small tone="link" label="Undo" onPress={() => record.run({ doseId: d.id, status: "due", rid: newRid() })} />}</View>}
+              {d.status === "due" ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Given" onPress={() => dose(d.id, "given")} /><Btn label="Refused" onPress={() => dose(d.id, "refused")} /><Btn label="Missed" onPress={() => dose(d.id, "missed")} /></View>
+                : <View style={s.between}><Pill tone={d.late ? "warn" : d.status === "given" ? "ok" : "bad"}>{`${words[d.status]} ${d.when}`}</Pill>{d.late ? null : <Btn small tone="link" label="Undo" onPress={() => dose(d.id, "due")} />}</View>}
             </View>
           ))}</Card>)}
         </View>

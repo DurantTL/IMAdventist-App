@@ -3,6 +3,7 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { config } from "@/config";
 import { Refusal } from "@/contract/core";
+import { NoSignal } from "@/data/http";
 import { tradeForSystemToken } from "./systems";
 import type { Driver, Session } from "./types";
 
@@ -28,7 +29,8 @@ async function ask(stepUp: boolean): Promise<Session | null> {
   const nonce = Crypto.randomUUID();
   const request = new Auth.AuthRequest({
     clientId: config.clientId, redirectUri: redirectUri(), scopes: ["openid", "profile", "email", "offline_access"], usePKCE: true,
-    extraParams: { nonce, prompt: "consent", ...(stepUp ? { max_age: "300", claims: JSON.stringify({ id_token: { acr: { essential: true, value: TWO_STEP } } }) } : {}) },
+    extraParams: { nonce, // Always ask who it is: on a shared tablet the last person may still be signed in on that page.
+      ...(stepUp ? { prompt: "consent", max_age: "300", claims: JSON.stringify({ id_token: { acr: { essential: true, value: TWO_STEP } } }) } : { prompt: "login consent" }) },
   });
   const result = await request.promptAsync(discovery);
   if (result.type !== "success") return null;
@@ -53,7 +55,10 @@ export const browserDriver: Driver = {
       const discovery = await Auth.fetchDiscoveryAsync(config.issuer);
       const t = await Auth.refreshAsync({ clientId: config.clientId, refreshToken: s.refresh }, discovery);
       return { ...s, access: t.accessToken, idToken: t.idToken ?? s.idToken, refresh: t.refreshToken ?? s.refresh, expiresAt: Date.now() + (t.expiresIn ?? 3600) * 1000 };
-    } catch { return null; }
+    } catch (e) {
+      if (e instanceof Auth.TokenError) return null;
+      throw new NoSignal();
+    }
   },
   systemToken: tradeForSystemToken,
   async signOut(s) {

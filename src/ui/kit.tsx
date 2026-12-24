@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Children, useState, type ReactNode } from "react";
+import { Children, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 import { explain } from "@/data/app";
@@ -52,8 +52,11 @@ export function Btn({ label, onPress, tone = "plain", icon, busy, disabled, wide
   const { c } = useLook();
   const look = { gold: [c.gold, c.gold, c.onGold], navy: [c.dark ? c.sunk : c.bar, c.dark ? c.edge : c.bar, "#fff"], green: [c.green, c.green, c.onGreen], red: [c.dark ? c.redSoft : c.red, c.red, c.dark ? c.redText : "#fff"], plain: [c.card, c.edge, c.title], link: ["transparent", "transparent", c.title] }[tone] as [string, string, string];
   const off = disabled || busy;
+  // A second tap while the first is still working does nothing.
+  const going = useRef(false);
+  const press = async () => { if (going.current) return; going.current = true; try { await onPress(); } finally { going.current = false; } };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={() => { void onPress(); }}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={() => { void press(); }}
       style={({ pressed }) => [{ minHeight: wide ? 54 : small ? 44 : 48, paddingHorizontal: tone === "link" ? 6 : small ? 14 : 20, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, backgroundColor: look[0], borderColor: look[1], flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: off ? 0.55 : 1, transform: [{ scale: pressed ? 0.975 : 1 }] }, wide ? { alignSelf: "stretch" } : { alignSelf: "flex-start" }]}>
       {busy ? <ActivityIndicator size="small" color={look[2]} /> : icon ? <Icon name={icon} size={20} color={look[2]} /> : null}
       <Txt kind="label" color={look[2]} center style={[{ flexShrink: 1 }, wide && { fontSize: 17 }, tone === "link" && { textDecorationLine: "underline" }]}>{label}</Txt>

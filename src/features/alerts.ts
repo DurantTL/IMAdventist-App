@@ -3,6 +3,7 @@ import { router, type Href } from "expo-router";
 import { Platform } from "react-native";
 import { config } from "@/config";
 import { call, explain, say } from "@/data/app";
+import { keep } from "@/data/keep";
 
 /** Phone alerts. The system sends them to Apple or Google itself, and they never carry words or names. */
 const able = Platform.OS === "ios" || Platform.OS === "android";
@@ -37,6 +38,7 @@ export async function turnOnAlerts(): Promise<boolean> {
     if (config.practice || Constants.appOwnership === "expo") { say("Alerts are allowed. Practice mode does not send any."); return true; }
     const { data } = await N.getDevicePushTokenAsync();
     await call("events", "saveDevice", { platform: Platform.OS as "ios" | "android", token: String(data), on: true });
+    await keep.write("alert-device", { platform: Platform.OS, token: String(data) });
     say("Alerts are on.");
     return true;
   } catch (e) { say(explain(e), true); return false; }

@@ -47,6 +47,7 @@ export default function Me() {
         </Cols>
         {edit ? <Edit about={d.about} phone={d.phone} onClose={() => setEdit(false)} /> : null}
       </>}</Loaded>
+      {me.data ? null : <Btn label="Sign out" onPress={() => setLeave(true)} />}
       <Sheet open={leave} title="Sign out?" onClose={() => setLeave(false)}>{waiting.length ? <Txt bold>{count(waiting.length, "saved change has", "saved changes have")} not been sent. Signing out deletes them from this device.</Txt> : <Txt>What this device saved for you is cleared.</Txt>}<Btn wide tone={waiting.length ? "red" : "gold"} label={waiting.length ? "Sign out and delete them" : "Sign out"} onPress={async () => { setLeave(false); router.replace("/"); await signOut(); }} /></Sheet>
       <Sheet open={remove} title="Delete my account" onClose={() => setRemove(false)}><Remove onDone={() => { setRemove(false); router.replace("/"); }} /></Sheet>
     </Screen>

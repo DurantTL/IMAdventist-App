@@ -3,7 +3,7 @@ import { usePathname, useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queries, toast, useNoSignal, useRead, useWaiting } from "@/data/app";
+import { queries, toast, useNoSignal, useRead, useStepWanted, useWaiting } from "@/data/app";
 import { useSession } from "@/data/session";
 import { Icon } from "./icons";
 import { Avatar, Badge, RoundBtn, Txt, s } from "./kit";
@@ -66,6 +66,7 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
           </View>
         </ScrollView>
       )}
+      {back ? <Toaster /> : null}
       {foot ? <View style={[pad, { paddingVertical: 10, backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.line, boxShadow: c.shadow }]}><View style={{ width: "100%", maxWidth: l.maxWidth, alignSelf: "center" }}>{foot}</View></View> : null}
     </KeyboardAvoidingView>
   );
@@ -100,10 +101,13 @@ function SignalNote() {
   const { c } = useLook();
   const router = useRouter();
   const off = useNoSignal();
+  const session = useSession();
+  const wanted = useStepWanted();
   const list = useWaiting();
   const bad = list.filter((w) => w.refused).length;
+  if (session?.ended) return <Pressable accessibilityRole="button" onPress={() => router.push("/sign-in")} style={{ minHeight: 48, padding: 10, alignItems: "center", justifyContent: "center", backgroundColor: c.goldSoft }}><Txt kind="label" center color={c.goldText}>Your sign-in has ended. Tap to sign in again.{list.length ? " Your saved work is kept." : ""}</Txt></Pressable>;
   if (!off && !list.length) return null;
-  const words = bad ? `${bad} saved ${bad === 1 ? "change needs" : "changes need"} a look` : list.length ? `${list.length} saved ${list.length === 1 ? "change is" : "changes are"} waiting to send` : "Practicing with no signal";
+  const words = bad ? `${bad} saved ${bad === 1 ? "change needs" : "changes need"} a look` : wanted && list.length ? "Confirm it’s you to send your saved work" : list.length ? `${list.length} saved ${list.length === 1 ? "change is" : "changes are"} waiting to send` : "Practicing with no signal";
   return <Pressable accessibilityRole="button" onPress={() => router.push("/waiting")} style={{ flexDirection: "row", gap: 9, alignItems: "center", justifyContent: "center", minHeight: 44, paddingHorizontal: 14, backgroundColor: bad ? c.redSoft : c.goldSoft }}><Icon name={bad ? "alert" : "clock"} size={19} color={bad ? c.redText : c.goldText} /><Txt kind="label" color={bad ? c.redText : c.goldText}>{words}</Txt></Pressable>;
 }
 
@@ -121,12 +125,14 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
           <View style={[s.between, { paddingLeft: 20, paddingRight: 12, paddingTop: 14, paddingBottom: 6 }]}><Txt kind="h2" style={s.flex}>{title}</Txt><RoundBtn icon="close" label="Close" onPress={onClose} /></View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 6, gap: 14, paddingBottom: 18 + (middle ? 0 : inset.bottom) }}>{children}</ScrollView>
         </View>
+        <Toaster />
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
-/** Short messages, near the top so they never cover the button someone is about to press. */
+/** Short messages, near the top so they never cover the button someone is about to press.
+ *  A panel or a pop-up page is its own layer on a phone, so each of those has one too. */
 export function Toaster() {
   const { c } = useLook();
   const inset = useSafeAreaInsets();

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { config, type SignInWay } from "@/config";
+import { Refusal } from "@/contract/core";
 import { browserDriver } from "@/sign-in/browser";
 import { directDriver } from "@/sign-in/direct";
 import { practiceDriver } from "@/sign-in/practice";
@@ -31,17 +32,28 @@ export const renew = () => (renewing ??= (async () => {
   const s = session.get();
   if (!s) return false;
   const next = await driverFor(s.way).renew(s);
-  if (next) { forgetSystemTokens(); await setSession(next); return true; }
-  return false;
+  // They may have signed out, or someone else signed in, while this was on its way.
+  const now = session.get();
+  if (!now || now.personId !== s.personId || now.access !== s.access) return !!now && now.personId === s.personId;
+  if (!next) { await setSession({ ...now, ended: true }); return false; }
+  forgetSystemTokens();
+  await setSession({ ...next, steppedUpAt: Math.max(next.steppedUpAt, now.steppedUpAt) });
+  return true;
 })().finally(() => { renewing = null; }));
 
-export async function systemToken(system: SystemName) {
-  const s = session.get();
+/** The token for one person. Null when they are no longer the one signed in, so work never goes out as someone else. */
+export async function systemToken(system: SystemName, person: string | null) {
+  const mine = () => { const s = session.get(); return s && s.personId === person && !s.ended ? s : null; };
+  const s = mine();
   if (!s) return null;
   if (s.expiresAt < Date.now() + 30_000) await renew();
-  const now = session.get();
-  return now ? driverFor(now.way).systemToken(now, system, false) : null;
+  const get = async () => { const now = mine(); return now ? driverFor(now.way).systemToken(now, system, false) : null; };
+  let token: string | null;
+  try { token = await get(); } catch (e) { if (!(e instanceof Refusal && e.status === 401 && await renew())) throw e; token = await get(); }
+  return mine() ? token : null;
 }
+/** Saves a finished second step, unless the person has since changed. */
+export async function finishStep(before: Session, next: Session) { if (session.get()?.personId === before.personId && next.personId === before.personId) await setSession(next); }
 
 /** How long a second step lasts before rosters and health screens ask again. */
 export const STEP_MINUTES = 15;
