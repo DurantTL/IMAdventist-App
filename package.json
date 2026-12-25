@@ -61,7 +61,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test",
-    "build:web": "expo export --platform web",
+    "build:web": "expo export --platform web --output-dir dist/web",
     "walk": "node tests/walk.mjs",
     "one-page": "node tools/one-page.mjs"
   },
