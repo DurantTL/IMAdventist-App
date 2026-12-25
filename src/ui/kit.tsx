@@ -43,7 +43,8 @@ export function Grid({ children, min = 280 }: { children: ReactNode; min?: numbe
   const [w, setW] = useState(0);
   const gap = 14;
   const n = Math.max(1, Math.floor((w + gap) / (min + gap)));
-  return <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{w ? Children.map(children, (x) => <View style={{ width: (w - gap * (n - 1)) / n }}>{x}</View>) : null}</View>;
+  // Whole points only: a card a hair too wide drops to the next row on an iPad.
+  return <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{w ? Children.map(children, (x) => <View style={{ width: Math.floor((w - gap * (n - 1)) / n) }}>{x}</View>) : null}</View>;
 }
 
 /* ---------- buttons ---------- */
