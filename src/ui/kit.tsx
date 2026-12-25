@@ -43,7 +43,8 @@ export function Grid({ children, min = 280 }: { children: ReactNode; min?: numbe
   const [w, setW] = useState(0);
   const gap = 14;
   const n = Math.max(1, Math.floor((w + gap) / (min + gap)));
-  return <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{w ? Children.map(children, (x) => <View style={{ width: (w - gap * (n - 1)) / n }}>{x}</View>) : null}</View>;
+  // An iPad may round the width up, and a card a hair too wide drops to the next row. So leave a point spare.
+  return <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{w ? Children.map(children, (x) => <View style={{ width: n === 1 ? "100%" : Math.floor((w - 1 - gap * (n - 1)) / n) }}>{x}</View>) : null}</View>;
 }
 
 /* ---------- buttons ---------- */
@@ -160,7 +161,7 @@ export function Hero({ image, title, detail, children }: { image: string; title:
   return (
     <View style={{ minHeight: short ? 150 : wide ? 300 : 232, backgroundColor: c.bar, justifyContent: "flex-end" }}>
       <Image source={picture(image)} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ left: "50%", top: "60%" }} transition={250} accessible={false} />
-      <LinearGradient colors={["rgba(0,59,92,0.75)", "rgba(0,59,92,0.1)", "rgba(0,28,46,0.88)"]} locations={[0, 0.4, 0.9]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={["rgba(0,59,92,0.75)", "rgba(0,59,92,0.15)", "rgba(0,28,46,0.88)"]} locations={[0, 0.25, 0.65]} style={StyleSheet.absoluteFill} />
       <View style={{ paddingHorizontal: gutter + 4, paddingTop: 26, paddingBottom: 48, gap: 4, width: "100%", maxWidth: 1180, alignSelf: "center" }}>
         {children}
         <Txt kind="h1" color="#fff" style={{ fontSize: wide ? 40 : 31, lineHeight: wide ? 48 : 38 }}>{title}</Txt>

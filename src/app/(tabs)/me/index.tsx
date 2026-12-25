@@ -56,7 +56,7 @@ export default function Me() {
 }
 function Looks() {
   const prefs = usePrefs();
-  return <Card title="How it looks"><Txt kind="label">Words</Txt><Chips label="Size of words" value={prefs.text} onChange={(text) => setPrefs({ text })} options={[["normal", "Normal"], ["large", "Large"], ["largest", "Largest"]]} /><Txt kind="label">Colors</Txt><Chips label="Colors" value={prefs.theme} onChange={(theme) => setPrefs({ theme })} options={[["auto", "Same as phone"], ["light", "Light"], ["dark", "Dark"]]} /></Card>;
+  return <Card title="How it looks"><Txt kind="label">Words</Txt><Chips label="Size of words" value={prefs.text} onChange={(text) => setPrefs({ text })} options={[["normal", "Normal"], ["large", "Large"], ["largest", "Largest"]]} /><Txt kind="label">Colors</Txt><Chips label="Colors" value={prefs.theme} onChange={(theme) => setPrefs({ theme })} options={[["auto", "Same as device"], ["light", "Light"], ["dark", "Dark"]]} /></Card>;
 }
 function Edit({ about, phone, onClose }: { about: string; phone: string; onClose: () => void }) {
   const save = useDo("events", "saveMe", { done: "Saved." });
