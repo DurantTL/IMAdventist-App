@@ -10,7 +10,7 @@ settings below are changed.
 | `EXPO_PUBLIC_CAMP_URL` | The camp system's app address |
 | `EXPO_PUBLIC_SIGN_IN` | The ways to sign in, in order. See [SIGN-IN.md](SIGN-IN.md) |
 | `EXPO_PUBLIC_SIGN_IN_ISSUER`, `EXPO_PUBLIC_SIGN_IN_CLIENT` | The sign-in system's address and the app's public client name |
-| `EXPO_PUBLIC_AREAS` | Which parts are open: `events,community,family,club,classes,camp,campStaff,office`. All by default |
+| `EXPO_PUBLIC_AREAS` | Which parts are open: `events,community,family,club,clubs,classes,camp,campStaff,office`. All by default |
 | `EXPO_PUBLIC_PRIVACY_URL`, `EXPO_PUBLIC_TERMS_URL` | Shown under Me. Both stores need them |
 | `EXPO_PUBLIC_KEEP_HEALTH_ON_DEVICE` | Leave unset. `approved` lets unsent health work survive closing the app, once a rule for that exists |
 

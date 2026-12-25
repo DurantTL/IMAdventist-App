@@ -62,7 +62,7 @@ async function person(size, more = {}) {
 async function tour(size, more) {
   const t = await person(size, more);
   await t.look("visitor");
-  for (const [name, menus] of Object.entries({ Morgan: ["Events", "Community", "Camp", "Me"], Dana: ["My Club"], Jo: ["Community", "Classes"], Alex: ["Classes"], Taylor: ["Office"], Sam: ["Arrive", "Health"], Pat: ["Campers"] })) {
+  for (const [name, menus] of Object.entries({ Morgan: ["Events", "Community", "Camp", "Me"], Dana: ["My Club"], Jo: ["Community", "Classes"], Alex: ["Classes"], Taylor: ["Office"], Jamie: ["Clubs"], Skyler: ["Clubs"], Sam: ["Arrive", "Health"], Pat: ["Campers"] })) {
     await t.signIn(name); await t.look(`${name}-home`);
     for (const m of menus) {
       await t.menu(m);
@@ -135,6 +135,24 @@ const jobs = {
     assert.equal(await t.seen(t.p.getByRole("button", { name: "Sign in", exact: true })).count(), 0, "the sign-in page does not offer itself");
     await t.tap(/^Morgan Reed/); await t.menu("Community"); await t.sees("Riverton families"); await t.done();
     const out = await person("phone"); await out.p.goto(`${base}/notices`); await out.sees("Sign in to see your alerts."); await out.look("alerts-signed-out"); await out.done();
+  },
+  ...Object.fromEntries(["small", "tablet"].map((size) => [`manyClubs ${size}`, async () => {
+    const t = await person(size); await t.signIn("Jamie"); await t.tap("See the clubs"); await t.confirm(); await t.sees("Pathfinder clubs · 3");
+    assert.equal(await t.seen(t.p.getByText(/Oak Bend/)).count(), 0, "an area coordinator sees only their ministry");
+    await t.tap(/^Maple Hollow Pathfinders\. Monthly Record/); await t.sees("Fern A."); await t.look("one-club"); await t.tap("Back");
+    await t.fill("Club or church", "cedar"); await t.tap(/^Cedar Hill Pathfinders\. Cedar/); await t.sees("5 people signed up");
+    const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !saved.includes("Ari P."), "member names are not in the saved screens");
+    await t.tap("Back"); await t.signIn("Reese"); await t.menu("Clubs"); await t.confirm(); await t.pick("Adventurer"); await t.sees(/^Prairie Lane/); await t.look("every-club");
+    await t.done();
+  }])),
+  async bothJobs() {
+    const t = await person("phone"); await t.signIn("Skyler"); await t.sees("2 clubs have a late Monthly Record"); await t.sees("More is waiting in camp"); await t.look("both-clubs");
+    assert.equal(await t.seen(t.p.getByText(/medicine|health/i)).count(), 0, "no camp health on the clubs side");
+    await t.menu("Clubs"); await t.confirm(); await t.sees("Every club · 6"); await t.look("both-clubs-page");
+    await t.pick("Camp"); await t.sees("Today at camp"); await t.look("both-camp"); assert.equal(await t.seen(t.p.getByRole("tab", { name: "Clubs" })).count(), 0);
+    assert.match(await t.p.evaluate(() => JSON.stringify(localStorage)), /side[^}]{0,8}camp/, "the last side is remembered"); await t.menu("Arrive"); await t.menu("Today"); await t.sees("Today at camp");
+    // A link to the other side takes the menu with it.
+    await t.tap(/^2 clubs have a late/); await t.seen(t.p.getByRole("tab", { name: "Clubs" })).waitFor(); await t.done();
   },
   async teen() {
     const t = await person("phone"); await t.signIn("Jo"); await t.menu("Community"); assert.equal(await t.seen(t.p.getByRole("radio", { name: "Feed" })).count(), 0, "teens have no event feed");

@@ -2,7 +2,7 @@ import { config, type Area } from "@/config";
 
 /** The areas each page group belongs to. It opens when any one of them is open. Home and Me are always open. */
 const needs: Record<string, Area[]> = {
-  events: ["events"], community: ["community"], family: ["family"], club: ["club"], classes: ["classes"], office: ["office"],
+  events: ["events"], community: ["community"], family: ["family"], club: ["club"], clubs: ["clubs"], classes: ["classes"], office: ["office"],
   // Camp staff answer families under /camp/messages.
   camp: ["camp", "campStaff"], arrive: ["campStaff"], care: ["campStaff"], campers: ["campStaff"],
 };

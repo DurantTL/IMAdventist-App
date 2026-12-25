@@ -35,7 +35,7 @@ Answer
   about: string
   email: string
   phone: string
-  roles: ["director" | "parent" | "teen" | "teacher" | "music" | "staff"]
+  roles: ["director" | "parent" | "teen" | "teacher" | "music" | "staff" | "areaCoordinator" | "youthAdmin" | "clubsAdmin"]
   roleText: string
   history: [{ id: string, title: string, when: string }]
 }
@@ -226,7 +226,7 @@ Input
 
 ```
 {
-  to: string  // A named destination, never a raw address: pay:<registrationId>, register:<eventId>, club:roster, club:reports, club:forms, club:money, music, records
+  to: string  // A named destination, never a raw address: pay:<registrationId>, register:<eventId>, club:roster, club:reports, club:forms, club:money, music, records, area:records, area:approvals, area:club:<clubId>, youth
 }
 ```
 
@@ -716,6 +716,54 @@ Answer
 { families: integer }
 ```
 
+### `GET /area/clubs`
+
+**areaClubs** (needs the second step). Every club an area coordinator, youth admin or clubs administrator looks after, and no other. Counts only: no member names here.
+
+Answer
+
+```
+{
+  scope: string  // Which clubs these are, in words: Every club, or Pathfinder clubs
+  clubs: [{
+    id: string
+    name: string
+    church: string
+    kind: "pathfinder" | "adventurer"
+    members: integer
+    record: { month: string, status: "not started" | "started" | "sent" | "reviewed" }
+    late: [string]  // Months whose record is past due and not sent, oldest first
+    next: { eventId: string, name: string, startsAt: string, going: integer } | null  // The next club event, and how many this club has signed up
+  }]
+}
+```
+
+### `GET /area/clubs/:clubId`
+
+**areaClub** (needs the second step). One of those clubs with its member names and class levels, view only. No ages, birth dates, health, guardians or contact details. Answer 404 for a club outside what this person looks after.
+
+Input
+
+```
+{ clubId: string }
+```
+
+Answer
+
+```
+{
+  id: string
+  name: string
+  church: string
+  kind: "pathfinder" | "adventurer"
+  members: integer
+  record: { month: string, status: "not started" | "started" | "sent" | "reviewed" }
+  late: [string]  // Months whose record is past due and not sent, oldest first
+  next: { eventId: string, name: string, startsAt: string, going: integer } | null  // The next club event, and how many this club has signed up
+  list: [{ id: string, name: string, level: string }]
+}
+```
+
 ### `GET /family`
 
 **family**. A parent's own children: progress, slips and what is next. A teen gets their own record. No health information.
@@ -798,9 +846,19 @@ Answer
 { ok: true }
 ```
 
+### `GET /desk`
+
+**desks**. The events this person may check people in for. Empty for everyone else.
+
+Answer
+
+```
+{ events: [{ id: string, name: string, place: string, startsAt: string }] }
+```
+
 ### `GET /desk/:eventId`
 
-**desk**. The check-in list. Event staff only.
+**desk**. The check-in list, for an event in `desks` only.
 
 Input
 

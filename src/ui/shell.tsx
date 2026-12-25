@@ -9,14 +9,17 @@ import { Icon } from "./icons";
 import { Avatar, Badge, RoundBtn, Txt, s } from "./kit";
 import { useLayout, useLook } from "./theme";
 import { useWebPage } from "./web-page";
-import { usePerson, type Tab } from "@/data/person";
+import { sideOf, usePerson, type Tab } from "@/data/person";
+import { setPrefs, type Side } from "@/data/prefs";
 
 /* ---------- the menu: along the bottom, down the side as icons, or a full side menu ---------- */
 export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) => void }) {
   const { c } = useLook();
   const { nav } = useLayout();
   const inset = useSafeAreaInsets();
-  const { tabs } = usePerson();
+  const { tabs, both } = usePerson();
+  // A link can open a page on the other side. The menu follows it there.
+  useEffect(() => { const side = sideOf(current); if (both && side) setPrefs({ side }); }, [current, both]);
   const groups = useRead("events", "groups", {}, { every: 60_000 });
   const unread = groups.data?.groups.reduce((n, g) => n + (g.muted ? 0 : g.unread), 0) ?? 0;
   const side = nav === "side";
@@ -58,6 +61,7 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
       <TopBar back={back} signingIn={signingIn} />
+      {back ? null : <SideSwitch />}
       <SignalNote />
       {plain ? <View style={[{ flex: 1 }, pad]}>{children}</View> : (
         <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { void refresh(); }} tintColor={c.green} />}>
@@ -95,6 +99,25 @@ function TopBar({ back, signingIn }: { back?: boolean; signingIn?: boolean }) {
           <RoundBtn icon="bell" label="Alerts" badge={n} color="#fff" bg="rgba(255,255,255,0.14)" onPress={() => router.push("/notices")} />
         </>
       ) : signingIn ? <View style={{ minHeight: 46 }} /> : <Pressable accessibilityRole="button" onPress={() => router.push("/sign-in")} style={{ minHeight: 46, justifyContent: "center", paddingHorizontal: 20, borderRadius: 999, backgroundColor: c.gold }}><Txt kind="label" color={c.onGold}>Sign in</Txt></Pressable>}
+    </View>
+  );
+}
+
+/** Clubs or Camp, for someone who works in both. It changes the menu and starts at that side's home. */
+function SideSwitch() {
+  const { c } = useLook();
+  const l = useLayout();
+  const router = useRouter();
+  const { both, side } = usePerson();
+  const [, tab, ...inside] = usePathname().split("/");
+  // A phone on its side has little height, so there it shows on Home only.
+  if (!both || inside.length || (l.short && tab)) return null;
+  const pick = (to: Side) => { if (to === side) return; setPrefs({ side: to }); router.navigate("/"); };
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Which work to show" style={{ flexDirection: "row", justifyContent: "center", gap: 6, backgroundColor: c.bar, paddingHorizontal: 13, paddingBottom: 9 }}>
+      {([["clubs", "Clubs", "club"], ["camp", "Camp", "camp"]] as const).map(([id, label, icon]) => { const on = id === side; return (
+        <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => pick(id)} style={{ flex: 1, maxWidth: 220, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 999, backgroundColor: on ? c.gold : "rgba(255,255,255,0.14)" }}><Icon name={icon} size={20} color={on ? c.onGold : "#fff"} /><Txt kind="label" color={on ? c.onGold : "#fff"}>{label}</Txt></Pressable>
+      ); })}
     </View>
   );
 }

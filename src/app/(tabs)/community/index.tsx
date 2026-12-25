@@ -15,13 +15,13 @@ export default function Community() {
   const { show } = useLocalSearchParams<{ show?: string }>();
   const router = useRouter();
   const { split } = useLayout();
-  const { roles, campRole, visitor } = usePerson();
+  const { roles, atCamp, visitor } = usePerson();
   const teen = roles.includes("teen");
-  const feed = useRead("events", "feed", {}, { enabled: !visitor && !teen && !campRole });
+  const feed = useRead("events", "feed", {}, { enabled: !visitor && !teen && !atCamp });
   const [picked, setPicked] = useState<"feed" | "chats" | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   // Teens, camp staff and anyone not yet in an event community start with chats, where their messages are.
-  const part = teen ? "chats" : picked ?? (show === "chats" || campRole || feed.data?.spaces.length === 0 ? "chats" : "feed");
+  const part = teen ? "chats" : picked ?? (show === "chats" || atCamp || feed.data?.spaces.length === 0 ? "chats" : "feed");
   const chips = teen ? null : <Chips label="Community" value={part} onChange={setPicked} options={[["feed", "Feed"], ["chats", "Chats"]]} />;
   const top = <View style={{ gap: 12 }}><Txt kind="h1">Community</Txt>{chips}</View>;
   if (part === "chats" && split) return (

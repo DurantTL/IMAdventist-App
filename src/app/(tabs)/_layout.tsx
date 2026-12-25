@@ -6,7 +6,7 @@ import { Menu } from "@/ui/shell";
 
 /** Every page group must be named here to open. The menu decides which ones a person sees,
  *  and a group this release has not opened can't be reached by a link either. */
-const pages: TabId[] = ["index", "events", "community", "camp", "family", "club", "classes", "office", "arrive", "care", "campers", "me"];
+const pages: TabId[] = ["index", "events", "community", "camp", "family", "club", "clubs", "classes", "office", "arrive", "care", "campers", "me"];
 
 export default function TabsLayout() {
   const { c } = useLook();
