@@ -73,6 +73,38 @@ describe("events and clubs", () => {
   });
 });
 
+describe("leaders over many clubs", () => {
+  const names = async (id: string) => (await as(id).events("areaClubs", {})).clubs.map((c) => c.name);
+  it("each see the clubs they look after, and no one else does", async () => {
+    const jamie = await as("jamie").events("areaClubs", {});
+    expect(jamie.scope).toBe("Pathfinder clubs"); expect(new Set(jamie.clubs.map((c) => c.kind))).toEqual(new Set(["pathfinder"]));
+    expect((await names("reese")).length).toBeGreaterThan(jamie.clubs.length);
+    expect(await names("blair")).toEqual(await names("reese")); expect(await names("skyler")).toEqual(await names("reese"));
+    for (const id of ["dana", "morgan", "jo", "alex", "taylor", "sam", "noel"]) { await expect(as(id).events("areaClubs", {}), id).rejects.toMatchObject({ status: 403 }); await expect(as(id).events("areaClub", { clubId: "cedar-p" }), id).rejects.toMatchObject({ status: 403 }); }
+  });
+  it("open a club’s member names, but not outside their ministry, and nothing more about a member", async () => {
+    const club = await as("jamie").events("areaClub", { clubId: "cedar-p" });
+    expect(club.list).toHaveLength(club.members); expect(Object.keys(club.list[0]!).sort()).toEqual(["id", "level", "name"]);
+    expect(club.next).toMatchObject({ name: "Honors Weekend", going: 5 });
+    await expect(as("jamie").events("areaClub", { clubId: "oak-a" })).rejects.toMatchObject({ status: 404 });
+    expect((await as("reese").events("areaClub", { clubId: "oak-a" })).late).toHaveLength(1);
+  });
+  it("send no member names in the list of clubs", async () => { expect(JSON.stringify(await as("reese").events("areaClubs", {}))).not.toContain("Ari P."); });
+  it("change nothing in a club", async () => { await expect(as("reese").events("attendance", { clubId: "cedar-p", day: "2027-01-02", present: [], rid: rid() })).rejects.toMatchObject({ status: 403 }); });
+  it("check people in only for their own events", async () => {
+    const desks = async (id: string) => (await as(id).events("desks", {})).events.map((e) => e.id);
+    expect(await desks("taylor")).toEqual(["honors", "womens", "campmeeting"]); expect(await desks("reese")).toEqual(["honors", "womens"]);
+    expect(await desks("blair")).toEqual(["honors"]); expect(await desks("jamie")).toEqual([]); expect(await desks("sam")).toEqual([]);
+    await expect(as("blair").events("desk", { eventId: "womens" })).rejects.toMatchObject({ status: 403 });
+    await expect(as("reese").events("deskCheckIn", { eventId: "campmeeting", pass: "x", rid: rid() })).rejects.toMatchObject({ status: 403 });
+    await expect(as("reese").events("review", {})).rejects.toMatchObject({ status: 403 });
+  });
+  it("keep camp and clubs apart", async () => {
+    await expect(as("reese").camp("campers", {})).rejects.toMatchObject({ status: 403 });
+    await expect(as("sam").events("areaClubs", {})).rejects.toMatchObject({ status: 403 });
+  });
+});
+
 describe("camp", () => {
   const no4 = [false, false, false, false];
   it("gives each job only what it needs", async () => {

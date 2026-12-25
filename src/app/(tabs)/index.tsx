@@ -16,19 +16,19 @@ export default function Home() {
   const home = useRead("events", "home", {}, { enabled: !p.visitor });
   const today = useRead("camp", "today", {}, { enabled: !!p.campRole });
   if (p.visitor) return <Visitor />;
-  const todos = [...(today.data?.todos ?? []), ...(home.data?.todos ?? [])].filter((t) => linkOpen(t.link));
+  const todos = gather(p, today.data?.todos ?? [], home.data?.todos ?? []);
   const now = today.data?.plan.find((x) => x.now);
   return (
-    <Screen hero={p.campRole ? <Hero image="dock" title={now?.title ?? "Good morning"} detail={today.data ? `${today.data.day} · ${today.data.week}` : "Camp Heritage"} />
+    <Screen hero={p.atCamp ? <Hero image="dock" title={now?.title ?? "Good morning"} detail={today.data ? `${today.data.day} · ${today.data.week}` : "Camp Heritage"} />
       : <Hero image="sunset" title={home.data?.greeting ?? `Hi, ${p.session?.name.split(" ")[0] ?? ""}`} detail={p.me?.roleText} />}>
       <Cols>
         <View style={{ gap: 18 }}>
-          {p.campRole ? <CampBoard /> : null}
+          {p.atCamp ? <CampBoard /> : null}
           {home.data || today.data ? <FirstUp todos={todos} /> : <Loaded from={home}>{() => null}</Loaded>}
-          {p.campRole || !groupOpen("events") ? null : <ComingUp />}
+          {p.atCamp || !groupOpen("events") ? null : <ComingUp />}
         </View>
         <View style={{ gap: 18 }}>
-          {p.campRole ? <DayPlan /> : null}
+          {p.atCamp ? <DayPlan /> : null}
           {groupOpen("family") && (p.campFamily || p.roles.includes("parent")) ? <Children /> : null}
           <Shortcuts />
           {groupOpen("community") ? <WhatsNew /> : null}
@@ -36,6 +36,20 @@ export default function Home() {
       </Cols>
     </Screen>
   );
+}
+
+/**
+ * What needs this person, from both systems. With two jobs, each line says where it came from and the side
+ * that is showing goes first. Camp health stays on the camp side: from the clubs side it is only "more in camp".
+ */
+function gather(p: ReturnType<typeof usePerson>, camp: Todo[], events: Todo[]) {
+  const open = (list: Todo[]) => list.filter((t) => linkOpen(t.link));
+  if (!p.both) return open([...camp, ...events]);
+  const from = (where: string, list: Todo[]) => open(list).map((t) => ({ ...t, id: `${where}-${t.id}`, detail: `${where} · ${t.detail}` }));
+  const clubs = from("Clubs and events", events);
+  if (p.atCamp) return [...from("Camp", camp), ...clubs];
+  const health = (t: Todo) => t.link.startsWith("/care"), more = open(camp).find(health);
+  return [...clubs, ...from("Camp", camp.filter((t) => !health(t))), ...(more ? [{ id: "camp-more", title: "More is waiting in camp", detail: "Camp", action: "Open camp", icon: "camp", link: "/care" }] : [])];
 }
 
 /** One thing first, the rest quietly below. */
@@ -81,8 +95,8 @@ function Shortcuts() {
   const groups = useRead("events", "groups", {});
   const unread = groups.data?.groups.reduce((n, g) => n + (g.muted ? 0 : g.unread), 0);
   const items = [
-    ...(p.campRole ? [{ icon: "alert", label: "Incident", onPress: () => router.navigate("/campers/incident") }] : groupOpen("events") ? [{ icon: "pass", label: "Passes", onPress: () => router.navigate("/events/passes") }] : []),
-    ...(p.campRole === "director" || p.campRole === "nurse" || p.campRole === "office" || p.campFamily ? [{ icon: "mail", label: "Camp mail", onPress: () => router.navigate("/camp/messages") }] : []),
+    ...(p.atCamp ? [{ icon: "alert", label: "Incident", onPress: () => router.navigate("/campers/incident") }] : groupOpen("events") ? [{ icon: "pass", label: "Passes", onPress: () => router.navigate("/events/passes") }] : []),
+    ...((p.atCamp && (p.campRole === "director" || p.campRole === "nurse" || p.campRole === "office")) || p.campFamily ? [{ icon: "mail", label: "Camp mail", onPress: () => router.navigate("/camp/messages") }] : []),
     ...(p.campFamily ? [{ icon: "photo", label: "Photos", onPress: () => router.navigate("/camp/photos") }] : []),
     ...(groupOpen("community") ? [{ icon: "chat", label: "Chats", badge: unread, onPress: () => router.navigate("/community?show=chats") }] : []),
     ...p.tabs.more.slice(0, 1).map((t) => ({ icon: t.icon, label: t.label, onPress: () => router.navigate(t.href as "/") })),

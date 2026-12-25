@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { existsSync } from "node:fs";
+import type { Area } from "@/config";
 import { people } from "@/practice/accounts";
 import { practiceCamp } from "@/practice/camp";
 import { practiceEvents } from "@/practice/events";
@@ -22,7 +23,19 @@ describe("the menu", () => {
     expect([...tabs("kim").main, ...tabs("kim").more]).not.toContain("Health");
     expect(tabsFor([], null, false, true).main.map((x) => x.label)).toEqual(["Home", "Events", "Camp", "Me"]);
   });
-  it("never needs more than five buttons on a phone", () => { for (const p of people) expect(tabsFor([...p.roles, "director", "parent", "staff"], p.camp, true, false).main.length).toBeLessThanOrEqual(5); });
+  it("never needs more than five buttons on a phone", () => { for (const p of people) for (const side of ["clubs", "camp"] as const) expect(tabsFor([...p.roles, "director", "parent", "staff"], p.camp, true, false, undefined, side).main.length).toBeLessThanOrEqual(5); });
+  it("gives leaders over many clubs a Clubs button, and no switch", () => {
+    for (const id of ["jamie", "reese", "blair"]) expect(tabs(id).main, id).toEqual(["Home", "Events", "Community", "Clubs", "Me"]);
+    expect(tabs("jamie").more).not.toContain("Office"); expect(tabs("reese").more).toContain("Office");
+    for (const p of people) expect(tabsFor(p.roles, p.camp, p.family, false).both, p.id).toBe(p.id === "skyler");
+  });
+  it("keeps club work and camp work on their own sides", () => {
+    const at = (side: "clubs" | "camp", open?: Set<Area>) => { const t = tabsFor(["youthAdmin"], "director", false, false, open, side); return { main: t.main.map((x) => x.label), more: t.more.map((x) => x.label), both: t.both }; };
+    expect(at("clubs")).toEqual({ main: ["Home", "Events", "Community", "Clubs", "Me"], more: ["Office"], both: true });
+    expect(at("camp")).toEqual({ main: ["Today", "Arrive", "Health", "Community", "Me"], more: ["Campers", "Events"], both: true });
+    // A release with only one of the two open has nothing to switch between.
+    expect(at("camp", new Set<Area>(["events", "community", "clubs"]))).toEqual({ main: ["Home", "Events", "Community", "Clubs", "Me"], more: [], both: false });
+  });
   it("closes an area a release has not opened", () => { const t = tabsFor(["director"], null, false, false, new Set(["events", "community"])); expect([...t.main, ...t.more].map((x) => x.id)).toEqual(["index", "events", "community", "me"]); });
 });
 describe("sizes", () => {
@@ -39,7 +52,7 @@ describe("colors", () => {
 });
 describe("what is saved on the device", () => {
   it("leaves out health information and rosters", () => {
-    for (const [s, n] of [["camp", "health"], ["camp", "campers"], ["camp", "round"], ["camp", "care"], ["camp", "arrival"], ["events", "club"]]) expect(maySave(["x", s, n, {}]), n).toBe(false);
+    for (const [s, n] of [["camp", "health"], ["camp", "campers"], ["camp", "round"], ["camp", "care"], ["camp", "arrival"], ["events", "club"], ["events", "areaClubs"], ["events", "areaClub"]]) expect(maySave(["x", s, n, {}]), n).toBe(false);
     expect(maySave(["x", "events", "registrations", {}])).toBe(true);
   });
 });
@@ -47,7 +60,7 @@ describe("links from the systems", () => {
   it("stay closed when a release has not opened that area", () => {
     const open = new Set(["events", "community"] as const);
     for (const l of ["/", "/me/hidden", "/events/honors/register", "/community?show=chats", "web:club:reports"]) expect(linkOpen(l, open), l).toBe(true);
-    for (const l of ["/camp", "/camp?week=jr1", "/family/slip/x", "/club", "/classes", "/office/review", "/arrive/x", "/care", "/campers/incident"]) expect(linkOpen(l, open), l).toBe(false);
+    for (const l of ["/camp", "/camp?week=jr1", "/family/slip/x", "/club", "/clubs", "/clubs/x", "/classes", "/office/review", "/arrive/x", "/care", "/campers/incident"]) expect(linkOpen(l, open), l).toBe(false);
     expect(linkOpen("/camp/messages", new Set(["campStaff"] as const))).toBe(true);
   });
   it("open a page that exists", () => {
