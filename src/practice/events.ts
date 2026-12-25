@@ -143,7 +143,7 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
   const enough = (g: Grp) => !g.minors || Object.values(g.members).filter((m) => !m.readOnly).length + Object.keys(others).filter((o) => g.messages.some((x) => x.by === o)).length >= 3;
   const summary = (g: Grp, id: string) => {
     const seen = g.messages.filter((m) => !blocked(id).includes(m.by)); const last = seen.at(-1); const m = g.members[id]!;
-    return { id: g.id, name: g.name, description: g.description, unread: seen.filter((x) => x.by !== id && x.at > m.readAt).length, muted: m.notify === "OFF", closed: false, lastAt: last ? new Date(last.at).toISOString() : null, preview: last ? `${nameOf(last.by)}: ${last.deleted ? "Message deleted" : last.hidden ? "Message removed" : last.body.slice(0, 80)}` : "No messages yet" };
+    return { id: g.id, name: g.name, description: g.description, unread: seen.filter((x) => x.by !== id && x.at > m.readAt).length, muted: m.notify === "OFF", closed: false, lastAt: last ? new Date(last.at).toISOString() : null, preview: last ? `${nameOf(last.by)}: ${last.deleted ? "Message deleted" : last.hidden ? "Message removed" : last.body.length > 80 ? `${last.body.slice(0, 79).trimEnd()}…` : last.body}` : "No messages yet" };
   };
   const club = (id: string | null, clubId: string) => { need(id, "director"); return db.clubs.find((c) => c.id === clubId && c.director === id) ?? no("That club was not found.", "NOT_FOUND", 404); };
   const packet = (c: EventsDb["clubs"][number]) => (c.kind === "pathfinder" ? { eventId: "honors", eventName: "Honors Weekend", ready: c.members.filter((m) => m.slip).length, total: c.members.length } : null);

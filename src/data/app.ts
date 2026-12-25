@@ -182,7 +182,9 @@ export async function signOut() {
   await Promise.race([Promise.all([stopAlerts(), stopClubView(s.personId)]), new Promise((r) => setTimeout(r, 3000))]);
   outbox.dropAll(s.personId);
   await setSession(null);
-  queries.clear();
+  // Everything of theirs goes. The visitor's own screens may already be loading, and clearing those would leave them loading for good.
+  queries.removeQueries({ predicate: (q) => q.queryKey[0] !== "visitor" });
+  queries.getMutationCache().clear();
   await persister.removeClient();
   try { await driverFor(s.way).signOut(s); } catch { /* Signed out on this device either way. */ }
 }

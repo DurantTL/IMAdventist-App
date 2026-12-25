@@ -134,6 +134,8 @@ const jobs = {
     const t = await person("phone"); await t.seen(t.p.getByRole("button", { name: "Sign in", exact: true })).first().click(); await t.sees("Choose someone to try"); await t.look("sign-in");
     assert.equal(await t.seen(t.p.getByRole("button", { name: "Sign in", exact: true })).count(), 0, "the sign-in page does not offer itself");
     await t.tap(/^Morgan Reed/); await t.menu("Community"); await t.sees("Riverton families"); await t.done();
+    // Signing out brings the visitor's page back, with its events.
+    const away = await person("phone"); await away.signIn("Morgan"); await away.tap(/Open my page$/); await away.tap("Sign out"); await away.seen(away.p.getByRole("button", { name: "Sign out" })).last().click(); await away.sees("Iowa-Missouri Conference"); await away.sees("Honors Weekend"); await away.done();
     const out = await person("phone"); await out.p.goto(`${base}/notices`); await out.sees("Sign in to see your alerts."); await out.look("alerts-signed-out"); await out.done();
   },
   ...Object.fromEntries(["small", "tablet"].map((size) => [`manyClubs ${size}`, async () => {
