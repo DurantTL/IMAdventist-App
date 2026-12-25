@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { usePathname, useRouter, type Href } from "expo-router";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queries, toast, useNoSignal, useRead, useStepWanted, useWaiting } from "@/data/app";
@@ -113,14 +113,18 @@ function SignalNote() {
   return <Pressable accessibilityRole="button" onPress={() => router.push("/waiting")} style={{ flexDirection: "row", gap: 9, alignItems: "center", justifyContent: "center", minHeight: 44, paddingHorizontal: 14, backgroundColor: bad ? c.redSoft : c.goldSoft }}><Icon name={bad ? "alert" : "clock"} size={19} color={bad ? c.redText : c.goldText} /><Txt kind="label" color={bad ? c.redText : c.goldText}>{words}</Txt></Pressable>;
 }
 
+/** True while a page waits behind the second step. A panel is its own layer on a phone, so it has to hide itself. */
+export const Covered = createContext(false);
+
 /** A panel that slides up on a phone and sits in the middle on a tablet. */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const { c } = useLook();
   const l = useLayout();
   const inset = useSafeAreaInsets();
+  const covered = useContext(Covered);
   const middle = l.width >= 600;
   return (
-    <Modal visible={open} transparent animationType={middle ? "fade" : "slide"} onRequestClose={onClose} supportedOrientations={["portrait", "landscape"]} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={open && !covered} transparent animationType={middle ? "fade" : "slide"} onRequestClose={onClose} supportedOrientations={["portrait", "landscape"]} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: middle ? "center" : "flex-end", alignItems: "center", backgroundColor: "rgba(0,20,33,0.55)" }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
         <View accessibilityViewIsModal style={{ width: "100%", maxWidth: middle ? 540 : undefined, maxHeight: "88%", backgroundColor: c.bg, borderRadius: 28, ...(middle ? {} : { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }), overflow: "hidden" }}>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Refusal } from "@/contract/core";
 import { explain, newRid, say, useDo, useRead } from "@/data/app";
+import { groupOpen } from "@/data/areas";
 import { useSession } from "@/data/session";
 import { Btn, Card, Check, Chips, Cols, Field, Loaded, Row, Txt, s } from "@/ui/kit";
 import { Screen } from "@/ui/shell";
@@ -45,7 +46,7 @@ export default function Register() {
         <View style={{ gap: 14 }}>
           <Card title="Where will you stay?"><Chips label="Lodging" value={room} onChange={setRoom} options={e.lodging.filter((l) => l.left !== 0).map((l) => [l.id, l.left === null ? l.label : `${l.label} (${l.left} left)`] as const)} /></Card>
           <Card title="Review"><Row first icon="users" title={list.map((p) => p.first || "New person").join(", ")} detail={`${list.length} going`} /><Row icon="cash" title={e.priceText} detail="You can pay on the website after you register." /><Btn wide tone="gold" label="Register" busy={send.busy} onPress={submit} /></Card>
-          <View style={s.line}><Txt kind="small" soft style={s.flex}>Registering for a club? Use My Club, so your roster fills in by itself.</Txt></View>
+          {groupOpen("club") ? <View style={s.line}><Txt kind="small" soft style={s.flex}>Registering for a club? Use My Club, so your roster fills in by itself.</Txt></View> : null}
         </View>
       </Cols>}</Loaded>
     </Screen>

@@ -1,6 +1,8 @@
 import { useRouter } from "expo-router";
+import { config } from "@/config";
 import { ScrollView, View } from "react-native";
 import { useRead } from "@/data/app";
+import { groupOpen, linkOpen } from "@/data/areas";
 import { usePerson } from "@/data/person";
 import type { Todo } from "@/contract/events";
 import { CampBoard, DayPlan } from "@/features/camp-parts";
@@ -14,7 +16,7 @@ export default function Home() {
   const home = useRead("events", "home", {}, { enabled: !p.visitor });
   const today = useRead("camp", "today", {}, { enabled: !!p.campRole });
   if (p.visitor) return <Visitor />;
-  const todos = [...(today.data?.todos ?? []), ...(home.data?.todos ?? [])];
+  const todos = [...(today.data?.todos ?? []), ...(home.data?.todos ?? [])].filter((t) => linkOpen(t.link));
   const now = today.data?.plan.find((x) => x.now);
   return (
     <Screen hero={p.campRole ? <Hero image="dock" title={now?.title ?? "Good morning"} detail={today.data ? `${today.data.day} · ${today.data.week}` : "Camp Heritage"} />
@@ -23,13 +25,13 @@ export default function Home() {
         <View style={{ gap: 18 }}>
           {p.campRole ? <CampBoard /> : null}
           {home.data || today.data ? <FirstUp todos={todos} /> : <Loaded from={home}>{() => null}</Loaded>}
-          {p.campRole ? null : <ComingUp />}
+          {p.campRole || !groupOpen("events") ? null : <ComingUp />}
         </View>
         <View style={{ gap: 18 }}>
           {p.campRole ? <DayPlan /> : null}
-          {p.campFamily || p.roles.includes("parent") ? <Children /> : null}
+          {groupOpen("family") && (p.campFamily || p.roles.includes("parent")) ? <Children /> : null}
           <Shortcuts />
-          <WhatsNew />
+          {groupOpen("community") ? <WhatsNew /> : null}
         </View>
       </Cols>
     </Screen>
@@ -79,13 +81,13 @@ function Shortcuts() {
   const groups = useRead("events", "groups", {});
   const unread = groups.data?.groups.reduce((n, g) => n + (g.muted ? 0 : g.unread), 0);
   const items = [
-    p.campRole ? { icon: "alert", label: "Incident", onPress: () => router.navigate("/campers/incident") } : { icon: "pass", label: "Passes", onPress: () => router.navigate("/events/passes") },
+    ...(p.campRole ? [{ icon: "alert", label: "Incident", onPress: () => router.navigate("/campers/incident") }] : groupOpen("events") ? [{ icon: "pass", label: "Passes", onPress: () => router.navigate("/events/passes") }] : []),
     ...(p.campRole === "director" || p.campRole === "nurse" || p.campRole === "office" || p.campFamily ? [{ icon: "mail", label: "Camp mail", onPress: () => router.navigate("/camp/messages") }] : []),
     ...(p.campFamily ? [{ icon: "photo", label: "Photos", onPress: () => router.navigate("/camp/photos") }] : []),
-    { icon: "chat", label: "Chats", badge: unread, onPress: () => router.navigate("/community?show=chats") },
+    ...(groupOpen("community") ? [{ icon: "chat", label: "Chats", badge: unread, onPress: () => router.navigate("/community?show=chats") }] : []),
     ...p.tabs.more.slice(0, 1).map((t) => ({ icon: t.icon, label: t.label, onPress: () => router.navigate(t.href as "/") })),
   ].slice(0, 4);
-  return <Card style={{ paddingVertical: 18 }}><Quick items={items} /></Card>;
+  return !items.length ? null : <Card style={{ paddingVertical: 18 }}><Quick items={items} /></Card>;
 }
 
 function WhatsNew() {
@@ -103,9 +105,9 @@ function Visitor() {
       <Cols>
         <View style={{ gap: 18 }}>
           <Card style={{ padding: 20 }}><Txt kind="h2" style={{ fontSize: 24, lineHeight: 31 }}>Find your event, club or camp</Txt><Txt soft>Look around freely. Sign in to register, see your passes and join your groups.</Txt><Btn wide tone="gold" label="Sign in" onPress={() => router.push("/sign-in")} /></Card>
-          <ComingUp />
+          {groupOpen("events") ? <ComingUp /> : null}
         </View>
-        <Poster image="dock" title="Camp Heritage" detail="Summer camp and retreats" height={230} onPress={() => router.navigate("/camp")} />
+        {config.areas.has("camp") ? <Poster image="dock" title="Camp Heritage" detail="Summer camp and retreats" height={230} onPress={() => router.navigate("/camp")} /> : null}
       </Cols>
     </Screen>
   );
