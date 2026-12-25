@@ -5,6 +5,7 @@ import { config } from "@/config";
 import { call, explain, say } from "@/data/app";
 import { linkOpen } from "@/data/areas";
 import { keep } from "@/data/keep";
+import { closePopUps } from "@/ui/pop-up";
 
 /** Phone alerts. The system sends them to Apple or Google itself, and they never carry words or names. */
 const able = Platform.OS === "ios" || Platform.OS === "android";
@@ -18,7 +19,7 @@ export function listenForAlerts() {
     const sub = N.addNotificationResponseReceivedListener((r) => {
       const link = r.notification.request.content.data?.link;
       // Only a page inside the app, never an outside address.
-      if (typeof link === "string" && /^\/[a-z0-9/_-]*$/i.test(link) && linkOpen(link)) router.navigate(link as Href);
+      if (typeof link === "string" && /^\/[a-z0-9/_-]*$/i.test(link) && linkOpen(link)) { closePopUps(); router.navigate(link as Href); }
     });
     stop = () => sub.remove();
   });

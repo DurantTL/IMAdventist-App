@@ -2,10 +2,13 @@ import { useRouter, type Href } from "expo-router";
 import { useDo, useRead } from "@/data/app";
 import { linkOpen } from "@/data/areas";
 import { Btn, Card, Empty, Loaded, Pill, Row } from "@/ui/kit";
+import { PopUp } from "@/ui/pop-up";
 import { Screen } from "@/ui/shell";
 import { ago } from "@/ui/when";
 
-export default function Notices() {
+export default function Notices() { return <PopUp><Page /></PopUp>; }
+
+function Page() {
   const router = useRouter();
   const list = useRead("events", "notices", {});
   const read = useDo("events", "readNotices");

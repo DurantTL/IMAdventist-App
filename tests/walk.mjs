@@ -130,6 +130,11 @@ const jobs = {
     const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Quinn T. is checked in."); await t.tap("Close", 1);
     await t.tap(/^Check in all/); await t.sees("All here"); await t.look("desk"); await t.done();
   },
+  async signInAndFirstChats() {
+    const t = await person("phone"); await t.seen(t.p.getByRole("button", { name: "Sign in", exact: true })).first().click(); await t.sees("Choose someone to try"); await t.look("sign-in");
+    assert.equal(await t.seen(t.p.getByRole("button", { name: "Sign in", exact: true })).count(), 0, "the sign-in page does not offer itself");
+    await t.tap(/^Morgan Reed/); await t.menu("Community"); await t.sees("Riverton families"); await t.done();
+  },
   async teen() {
     const t = await person("phone"); await t.signIn("Jo"); await t.menu("Community"); assert.equal(await t.seen(t.p.getByRole("radio", { name: "Feed" })).count(), 0, "teens have no event feed");
     await t.tap(/^TLT team/); await t.tap("I agree"); await t.sees("Their parents can read it."); await t.look("teen-chat"); await t.done();

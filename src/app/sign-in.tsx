@@ -6,12 +6,15 @@ import { explain, say, signedIn } from "@/data/app";
 import { driverFor } from "@/data/session";
 import { people } from "@/practice/accounts";
 import { Avatar, Btn, Card, Chips, Field, Grid, Row, Txt } from "@/ui/kit";
+import { PopUp } from "@/ui/pop-up";
 import { Screen } from "@/ui/shell";
 import { useWebAddress } from "@/ui/web-address";
 
 const names: Record<SignInWay, string> = { practice: "Practice", browser: "Sign in", text: "Text me a code", email: "Email me a code", password: "Password" };
 
-export default function SignIn() {
+export default function SignIn() { return <PopUp><Page /></PopUp>; }
+
+function Page() {
   const router = useRouter();
   const [way, setWay] = useState<SignInWay>(config.signIn[0]!);
   const [id, setId] = useState("");
@@ -37,13 +40,13 @@ export default function SignIn() {
   };
 
   if (way === "practice") return (
-    <Screen back title="Choose someone to try" detail="Everyone here is made up. Nothing you do leaves this device.">
+    <Screen back signingIn title="Choose someone to try" detail="Everyone here is made up. Nothing you do leaves this device.">
       <Card style={{ paddingVertical: 8 }}><Grid min={300}>{people.map((p) => <Row key={p.id} first lead={<Avatar name={p.name} size={50} />} title={p.name} detail={p.text} onPress={() => { void finish(p.id); }} />)}</Grid></Card>
     </Screen>
   );
   const code = way === "text" || way === "email";
   return (
-    <Screen back title="Welcome" detail="One sign-in for events, clubs and camp.">
+    <Screen back signingIn title="Welcome" detail="One sign-in for events, clubs and camp.">
       <View style={{ width: "100%", maxWidth: 560, alignSelf: "center", gap: 16 }}>
         {config.signIn.length > 1 ? <Chips label="How to sign in" value={way} onChange={(w) => { setWay(w); setSent(null); setSecret(""); setError(null); }} options={config.signIn.map((w) => [w, names[w]] as const)} /> : null}
         <Card style={{ gap: 16, padding: 20 }}>

@@ -48,7 +48,7 @@ export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) =>
 const Logo = () => <View style={{ width: 40, height: 40, borderRadius: 11, backgroundColor: "#fff", padding: 3 }}><Image source={require("../../assets/images/logo.png")} style={{ flex: 1 }} contentFit="contain" accessible={false} /></View>;
 
 /* ---------- one screen ---------- */
-export function Screen({ title, detail, hero, children, foot, back, wide, plain, end }: { title?: string; detail?: string; hero?: ReactNode; children: ReactNode; foot?: ReactNode; back?: boolean; wide?: boolean; plain?: boolean; end?: ReactNode }) {
+export function Screen({ title, detail, hero, children, foot, back, wide, plain, end, signingIn }: { title?: string; detail?: string; hero?: ReactNode; children: ReactNode; foot?: ReactNode; back?: boolean; wide?: boolean; plain?: boolean; end?: ReactNode; signingIn?: boolean }) {
   const { c } = useLook();
   const l = useLayout();
   const inset = useSafeAreaInsets();
@@ -57,7 +57,7 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
   const refresh = async () => { setBusy(true); await queries.invalidateQueries(); setBusy(false); };
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
-      <TopBar back={back} />
+      <TopBar back={back} signingIn={signingIn} />
       <SignalNote />
       {plain ? <View style={[{ flex: 1 }, pad]}>{children}</View> : (
         <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { void refresh(); }} tintColor={c.green} />}>
@@ -74,7 +74,7 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
   );
 }
 
-function TopBar({ back }: { back?: boolean }) {
+function TopBar({ back, signingIn }: { back?: boolean; signingIn?: boolean }) {
   const { c } = useLook();
   const l = useLayout();
   const inset = useSafeAreaInsets();
@@ -94,7 +94,7 @@ function TopBar({ back }: { back?: boolean }) {
           <Pressable accessibilityRole="button" accessibilityLabel={`${session.name}. Open my page`} onPress={() => router.navigate("/me")} style={{ flexDirection: "row", alignItems: "center", gap: 9, minHeight: 46, maxWidth: 230, paddingLeft: 5, paddingRight: 14, borderRadius: 999, borderWidth: 1.5, borderColor: c.gold, backgroundColor: "rgba(255,255,255,0.1)" }}><Avatar name={session.name} size={34} /><Txt kind="label" color="#fff" lines={1} style={{ flexShrink: 1 }}>{session.name}</Txt></Pressable>
           <RoundBtn icon="bell" label="Alerts" badge={n} color="#fff" bg="rgba(255,255,255,0.14)" onPress={() => router.push("/notices")} />
         </>
-      ) : <Pressable accessibilityRole="button" onPress={() => router.push("/sign-in")} style={{ minHeight: 46, justifyContent: "center", paddingHorizontal: 20, borderRadius: 999, backgroundColor: c.gold }}><Txt kind="label" color={c.onGold}>Sign in</Txt></Pressable>}
+      ) : signingIn ? <View style={{ minHeight: 46 }} /> : <Pressable accessibilityRole="button" onPress={() => router.push("/sign-in")} style={{ minHeight: 46, justifyContent: "center", paddingHorizontal: 20, borderRadius: 999, backgroundColor: c.gold }}><Txt kind="label" color={c.onGold}>Sign in</Txt></Pressable>}
     </View>
   );
 }
@@ -147,9 +147,11 @@ export function Toaster() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (!now) return;
+    // Each message clears only itself. A newer one may have taken its place while it faded.
     Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: true }).start();
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => Animated.timing(fade, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => toast.set(null)), now.bad ? 6500 : 3600);
+    timer.current = setTimeout(() => Animated.timing(fade, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => { if (toast.get() === now) toast.set(null); }), now.bad ? 6500 : 3600);
+    return () => clearTimeout(timer.current);
   }, [now, fade]);
   if (!now) return null;
   return <Animated.View pointerEvents="none" style={{ position: "absolute", left: 14, right: 14, top: inset.top + 72, alignItems: "center", opacity: fade }}><View accessibilityLiveRegion="assertive" accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, alignItems: "center", maxWidth: 560, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 13, backgroundColor: now.bad ? c.redSoft : c.dark ? "#e4edf1" : "#00283f", borderWidth: now.bad ? 1.5 : 0, borderColor: c.red }}><Icon name={now.bad ? "alert" : "check"} size={21} color={now.bad ? c.redText : c.dark ? "#00283f" : c.gold} /><Txt bold color={now.bad ? c.redText : c.dark ? "#00283f" : "#fff"} style={{ flexShrink: 1 }}>{now.text}</Txt></View></Animated.View>;

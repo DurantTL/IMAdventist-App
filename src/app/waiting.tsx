@@ -3,9 +3,12 @@ import { config } from "@/config";
 import { steppedUp, useSession } from "@/data/session";
 import { StepUp } from "@/features/step-up";
 import { Btn, Card, Empty, Row, Txt, Wrap } from "@/ui/kit";
+import { PopUp } from "@/ui/pop-up";
 import { Screen } from "@/ui/shell";
 
-export default function WaitingList() {
+export default function WaitingList() { return <PopUp><Page /></PopUp>; }
+
+function Page() {
   const list = useWaiting();
   const off = useNoSignal();
   const session = useSession();

@@ -6,7 +6,7 @@ import { groupOpen, linkOpen } from "@/data/areas";
 import { usePerson } from "@/data/person";
 import type { Todo } from "@/contract/events";
 import { CampBoard, DayPlan } from "@/features/camp-parts";
-import { Avatar, Btn, Card, Cols, Empty, Hero, Loaded, Pill, Poster, Quick, Row, Txt, s } from "@/ui/kit";
+import { Avatar, Btn, Card, Cols, Empty, Grid, Hero, Loaded, Pill, Poster, Quick, Row, Txt, s } from "@/ui/kit";
 import { Screen, useFollow } from "@/ui/shell";
 import { useLayout, useLook } from "@/ui/theme";
 import { ago, count, shortDay, until } from "@/ui/when";
@@ -57,12 +57,18 @@ function FirstUp({ todos }: { todos: Todo[] }) {
 
 function ComingUp() {
   const router = useRouter();
-  const { width } = useLayout();
+  const { width, wide } = useLayout();
   const events = useRead("events", "events", {});
   return (
     <View style={{ gap: 10 }}>
       <View style={s.between}><Txt kind="h2">Coming up</Txt><Btn tone="link" label="All events" onPress={() => router.navigate("/events")} /></View>
-      <Loaded from={events}>{({ events: list }) => list.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 13 }}>{list.map((e) => <View key={e.id} style={{ width: Math.min(300, width * 0.76) }}><Poster image={e.image} title={e.name} detail={`${e.place} · ${shortDay(e.startsAt)}`} tag={until(e.startsAt)} mark={e.myRegistrationId ? "✓ Going" : undefined} onPress={() => router.navigate(`/events/${e.id}`)} /></View>)}</ScrollView> : <Card><Empty icon="events">No events are posted yet.</Empty></Card>}</Loaded>
+      <Loaded from={events}>{({ events: list }) => {
+        if (!list.length) return <Card><Empty icon="events">No events are posted yet.</Empty></Card>;
+        const card = (e: (typeof list)[number]) => <Poster key={e.id} image={e.image} title={e.name} detail={`${e.place} · ${shortDay(e.startsAt)}`} tag={until(e.startsAt)} mark={e.myRegistrationId ? "✓ Going" : undefined} onPress={() => router.navigate(`/events/${e.id}`)} />;
+        // A tablet shows whole cards. A phone shows a row that slides, with the edge of the next one as a hint.
+        if (wide) return <Grid min={250}>{list.slice(0, 2).map(card)}</Grid>;
+        return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 13 }}>{list.map((e) => <View key={e.id} style={{ width: Math.min(300, width * 0.76) }}>{card(e)}</View>)}</ScrollView>;
+      }}</Loaded>
     </View>
   );
 }
