@@ -13,6 +13,8 @@ const all: Record<TabId, Tab> = {
   office: { id: "office", label: "Office", icon: "box", href: "/office" }, arrive: { id: "arrive", label: "Arrive", icon: "check", href: "/arrive" }, care: { id: "care", label: "Health", icon: "med", href: "/care" }, campers: { id: "campers", label: "Campers", icon: "users", href: "/campers" }, me: { id: "me", label: "Me", icon: "person", href: "/me" },
 };
 
+export const looksAfterClubs = (roles: EventRole[]) => roles.some((r) => r === "areaCoordinator" || r === "youthAdmin" || r === "clubsAdmin");
+
 /** Which side of the switch a page group belongs to. The rest belong to both. */
 export const sideOf = (id: string): Side | null => (["arrive", "care", "campers"].includes(id) ? "camp" : ["clubs", "club", "office", "classes"].includes(id) ? "clubs" : null);
 
@@ -26,7 +28,7 @@ export const sideOf = (id: string): Side | null => (["arrive", "care", "campers"
 export function tabsFor(roles: EventRole[], campRole: CampRole | null, campFamily: boolean, visitor: boolean, open: typeof config.areas = config.areas, side: Side = "clubs"): { main: Tab[]; more: Tab[]; both: boolean; atCamp: boolean } {
   const has = (r: EventRole) => roles.includes(r);
   const desk = campRole === "director" || campRole === "nurse" || campRole === "office";
-  const leads = has("areaCoordinator") || has("youthAdmin") || has("clubsAdmin");
+  const leads = looksAfterClubs(roles);
   const work: (TabId | false)[] = [
     !!campRole && open.has("campStaff") && desk && "arrive", !!campRole && open.has("campStaff") && (campRole === "director" || campRole === "nurse") && "care", !!campRole && open.has("campStaff") && "campers",
     leads && open.has("clubs") && "clubs", (has("staff") || has("youthAdmin") || has("clubsAdmin")) && open.has("office") && "office", has("director") && open.has("club") && "club", (has("teacher") || has("teen")) && open.has("classes") && "classes",

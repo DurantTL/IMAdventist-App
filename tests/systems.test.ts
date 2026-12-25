@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { campContract } from "@/contract/camp";
 import { Refusal } from "@/contract/core";
 import { eventsContract } from "@/contract/events";
@@ -74,6 +74,8 @@ describe("events and clubs", () => {
 });
 
 describe("leaders over many clubs", () => {
+  // A youth admin starts the two-hour view first.
+  beforeEach(async () => { await as("reese").events("startClubView", {}); });
   const names = async (id: string) => (await as(id).events("areaClubs", {})).clubs.map((c) => c.name);
   it("each see the clubs they look after, and no one else does", async () => {
     const jamie = await as("jamie").events("areaClubs", {});
@@ -84,12 +86,32 @@ describe("leaders over many clubs", () => {
   });
   it("open a club’s member names, but not outside their ministry, and nothing more about a member", async () => {
     const club = await as("jamie").events("areaClub", { clubId: "cedar-p" });
-    expect(club.list).toHaveLength(club.members); expect(Object.keys(club.list[0]!).sort()).toEqual(["id", "level", "name"]);
-    expect(club.next).toMatchObject({ name: "Honors Weekend", going: 5 });
+    expect(club.list).toHaveLength(club.members); expect(Object.keys(club.list[0]!).sort()).toEqual(["as", "id", "level", "name"]);
+    expect(club.list.at(-1)).toMatchObject({ as: "staff", level: "" });
+    expect(club.next).toMatchObject({ name: "Honors Weekend", going: 5, status: "confirmed" });
     await expect(as("jamie").events("areaClub", { clubId: "oak-a" })).rejects.toMatchObject({ status: 404 });
-    expect((await as("reese").events("areaClub", { clubId: "oak-a" })).late).toHaveLength(1);
   });
+  it("see what is past due, and only a clubs administrator sees the reviewed mark", async () => {
+    const oak = await as("reese").events("areaClub", { clubId: "oak-a" });
+    expect(oak.report).toBe("Adventurer report"); expect(oak.months.map((m) => m.status)).toContain("not submitted"); expect(oak.months.filter((m) => m.pastDue)).toHaveLength(1); expect(oak.months[0]).toMatchObject({ status: "not due yet", pastDue: false });
+    const marks = async (id: string) => (await as(id).events("areaClub", { clubId: "cedar-p" })).months.map((m) => m.status);
+    for (const id of ["jamie", "reese"]) expect(await marks(id), id).toEqual(["not due yet", "submitted", "submitted"]);
+    for (const id of ["blair", "skyler"]) expect(await marks(id), id).toEqual(["not due yet", "reviewed", "reviewed"]);
+  });
+  it("hear nothing about past due reports before the second step", async () => { for (const id of ["jamie", "reese", "blair", "skyler"]) expect(JSON.stringify(await as(id).events("home", {})), id).not.toMatch(/past due|clubs/i); });
   it("send no member names in the list of clubs", async () => { expect(JSON.stringify(await as("reese").events("areaClubs", {}))).not.toContain("Ari P."); });
+  it("youth admin: see clubs only while a recorded two-hour view is running", async () => {
+    const reese = as("reese");
+    const { needed, until } = await reese.events("clubView", {});
+    expect(needed).toBe(true); expect(Date.parse(until!) - Date.now()).toBeGreaterThan(119 * 60_000); expect(Date.parse(until!) - Date.now()).toBeLessThanOrEqual(120 * 60_000);
+    expect((await reese.events("startClubView", {})).until).toBe(until);
+    vi.useFakeTimers({ now: Date.parse(until!) + 1, toFake: ["Date"] });
+    try { await expect(reese.events("areaClubs", {})).rejects.toMatchObject({ code: "CLUB_VIEW_REQUIRED" }); expect((await reese.events("clubView", {})).until).toBeNull(); } finally { vi.useRealTimers(); }
+    await reese.events("stopClubView", {});
+    for (const ask of [reese.events("areaClubs", {}), reese.events("areaClub", { clubId: "cedar-p" })]) await expect(ask).rejects.toMatchObject({ status: 403, code: "CLUB_VIEW_REQUIRED" });
+    for (const id of ["jamie", "blair", "skyler"]) expect(await as(id).events("clubView", {}), id).toEqual({ needed: false, until: null });
+    for (const id of ["dana", "jamie", "sam"]) await expect(as(id).events("startClubView", {}), id).rejects.toMatchObject({ status: 403 });
+  });
   it("change nothing in a club", async () => { await expect(as("reese").events("attendance", { clubId: "cedar-p", day: "2027-01-02", present: [], rid: rid() })).rejects.toMatchObject({ status: 403 }); });
   it("check people in only for their own events", async () => {
     const desks = async (id: string) => (await as(id).events("desks", {})).events.map((e) => e.id);

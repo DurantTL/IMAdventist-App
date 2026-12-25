@@ -3,8 +3,10 @@ import { config } from "@/config";
 import { ScrollView, View } from "react-native";
 import { useRead } from "@/data/app";
 import { groupOpen, linkOpen } from "@/data/areas";
-import { usePerson } from "@/data/person";
+import { looksAfterClubs, usePerson } from "@/data/person";
+import { steppedUp } from "@/data/session";
 import type { Todo } from "@/contract/events";
+import { useClubView } from "@/features/club-view";
 import { CampBoard, DayPlan } from "@/features/camp-parts";
 import { Avatar, Btn, Card, Cols, Empty, Grid, Hero, Loaded, Pill, Poster, Quick, Row, Txt, s } from "@/ui/kit";
 import { Screen, useFollow } from "@/ui/shell";
@@ -15,8 +17,9 @@ export default function Home() {
   const p = usePerson();
   const home = useRead("events", "home", {}, { enabled: !p.visitor });
   const today = useRead("camp", "today", {}, { enabled: !!p.campRole });
+  const mine = useClubsLine(p);
   if (p.visitor) return <Visitor />;
-  const todos = gather(p, today.data?.todos ?? [], home.data?.todos ?? []);
+  const todos = gather(p, today.data?.todos ?? [], [...mine, ...(home.data?.todos ?? [])]);
   const now = today.data?.plan.find((x) => x.now);
   return (
     <Screen hero={p.atCamp ? <Hero image="dock" title={now?.title ?? "Good morning"} detail={today.data ? `${today.data.day} · ${today.data.week}` : "Camp Heritage"} />
@@ -36,6 +39,19 @@ export default function Home() {
       </Cols>
     </Screen>
   );
+}
+
+/** How a leader's clubs are doing. What is past due waits for the second step, like the Clubs page itself. */
+function useClubsLine(p: ReturnType<typeof usePerson>): Todo[] {
+  const leads = looksAfterClubs(p.roles) && groupOpen("clubs");
+  const { view, open } = useClubView(leads);
+  const area = useRead("events", "areaClubs", {}, { enabled: leads && open });
+  if (!leads) return [];
+  const line = { id: "clubs", action: "See the clubs", icon: "club", link: "/clubs" };
+  if (!steppedUp(p.session)) return [{ ...line, title: "Check on your clubs", detail: "Confirm it’s you to see what is past due" }];
+  if (view.data && !open) return [{ ...line, title: "Check on your clubs", detail: "Start a two-hour view to see them" }];
+  const n = area.data?.clubs.filter((c) => c.months.some((m) => m.pastDue)).length;
+  return n ? [{ ...line, title: `${count(n, "club has", "clubs have")} a report past due`, detail: "Clubs you look after" }] : [];
 }
 
 /**

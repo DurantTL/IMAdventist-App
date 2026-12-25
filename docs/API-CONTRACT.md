@@ -69,7 +69,7 @@ Answer
 
 ### `GET /home`
 
-**home**. What needs this person, most urgent first.
+**home**. What needs this person, most urgent first. Leave out anything about clubs a leader looks after: the app adds that itself from `areaClubs`, after the second step.
 
 Answer
 
@@ -226,7 +226,7 @@ Input
 
 ```
 {
-  to: string  // A named destination, never a raw address: pay:<registrationId>, register:<eventId>, club:roster, club:reports, club:forms, club:money, music, records, area:records, area:approvals, area:club:<clubId>, youth
+  to: string  // A named destination, never a raw address: pay:<registrationId>, register:<eventId>, club:roster, club:reports, club:forms, club:money, music, records, area:records, area:club:<clubId>, youth. The system picks the page that fits the person's role
 }
 ```
 
@@ -716,9 +716,45 @@ Answer
 { families: integer }
 ```
 
+### `GET /area/view`
+
+**clubView** (needs the second step). Whether this person must start a view before seeing clubs, and when the one they started ends. A youth admin needs one. An area coordinator and a clubs administrator do not.
+
+Answer
+
+```
+{
+  needed: boolean
+  until: string | null  // When the running view ends, or empty when none is running
+}
+```
+
+### `POST /area/view`
+
+**startClubView** (needs the second step). Starts the same two-hour, view-only coordinator view as the website, and records who started it and when. Starting again while one is running keeps its end time. Signing out ends it, and so does losing the role.
+
+Answer
+
+```
+{
+  needed: boolean
+  until: string | null  // When the running view ends, or empty when none is running
+}
+```
+
+### `DELETE /area/view`
+
+**stopClubView**. Ends the view now, and records it. Fine to call when none is running.
+
+Answer
+
+```
+{ ok: true }
+```
+
 ### `GET /area/clubs`
 
-**areaClubs** (needs the second step). Every club an area coordinator, youth admin or clubs administrator looks after, and no other. Counts only: no member names here.
+**areaClubs** (needs the second step). Every club an area coordinator, youth admin or clubs administrator looks after, and no other. Read the limits fresh on every request, and leave out visiting clubs. Answer 403 `CLUB_VIEW_REQUIRED` when `clubView` says one is needed and none is running. Counts only: no member names here.
 
 Answer
 
@@ -728,19 +764,29 @@ Answer
   clubs: [{
     id: string
     name: string
-    church: string
+    church: string  // Empty when no church is on file
     kind: "pathfinder" | "adventurer"
-    members: integer
-    record: { month: string, status: "not started" | "started" | "sent" | "reviewed" }
-    late: [string]  // Months whose record is past due and not sent, oldest first
-    next: { eventId: string, name: string, startsAt: string, going: integer } | null  // The next club event, and how many this club has signed up
+    members: integer  // Everyone on the roster: young people, adults and staff
+    report: "Monthly Record" | "Adventurer report"  // Which monthly report this club sends
+    months: [{
+      month: string  // YYYY-MM
+      status: "not due yet" | "not submitted" | "submitted" | "reviewed"  // A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else
+      pastDue: boolean  // Not submitted, and its due date has passed. A report that came in after its due date is not past due
+    }]  // The last few months, newest first
+    next: {
+      eventId: string
+      name: string
+      startsAt: string
+      status: "not registered" | "submitted" | "confirmed"
+      going: integer
+    } | null  // The next published club event, and this club's registration for it
   }]
 }
 ```
 
 ### `GET /area/clubs/:clubId`
 
-**areaClub** (needs the second step). One of those clubs with its member names and class levels, view only. No ages, birth dates, health, guardians or contact details. Answer 404 for a club outside what this person looks after.
+**areaClub** (needs the second step). One of those clubs with its member names and class levels, view only. No ages, birth dates, health, guardians or contact details. Answer 404 for a club outside what this person looks after, and 403 `CLUB_VIEW_REQUIRED` as in `areaClubs`.
 
 Input
 
@@ -754,13 +800,28 @@ Answer
 {
   id: string
   name: string
-  church: string
+  church: string  // Empty when no church is on file
   kind: "pathfinder" | "adventurer"
-  members: integer
-  record: { month: string, status: "not started" | "started" | "sent" | "reviewed" }
-  late: [string]  // Months whose record is past due and not sent, oldest first
-  next: { eventId: string, name: string, startsAt: string, going: integer } | null  // The next club event, and how many this club has signed up
-  list: [{ id: string, name: string, level: string }]
+  members: integer  // Everyone on the roster: young people, adults and staff
+  report: "Monthly Record" | "Adventurer report"  // Which monthly report this club sends
+  months: [{
+    month: string  // YYYY-MM
+    status: "not due yet" | "not submitted" | "submitted" | "reviewed"  // A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else
+    pastDue: boolean  // Not submitted, and its due date has passed. A report that came in after its due date is not past due
+  }]  // The last few months, newest first
+  next: {
+    eventId: string
+    name: string
+    startsAt: string
+    status: "not registered" | "submitted" | "confirmed"
+    going: integer
+  } | null  // The next published club event, and this club's registration for it
+  list: [{
+    id: string
+    name: string
+    as: "youth" | "adult" | "staff"
+    level: string  // Class level, or empty
+  }]
 }
 ```
 
@@ -848,12 +909,12 @@ Answer
 
 ### `GET /desk`
 
-**desks**. The events this person may check people in for. Empty for everyone else.
+**desks**. The events this person may check people in for, from their check-in permission on each event and not from a role name. An event drops off the day after it ends. Empty for everyone else.
 
 Answer
 
 ```
-{ events: [{ id: string, name: string, place: string, startsAt: string }] }
+{ events: [{ id: string, name: string, place: string, startsAt: string, endsAt: string }] }
 ```
 
 ### `GET /desk/:eventId`
