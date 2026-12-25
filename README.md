@@ -28,7 +28,7 @@ unfolded phone or a small tablet, and a full side menu with lists beside details
 ## Run it
 
     npm install
-    npm start            # scan the code with Expo Go on a phone, or press w for a browser
+    npm start            # open it in Expo Go on a phone, or press w for a browser
 
 | Command | What it does |
 | --- | --- |
@@ -39,13 +39,11 @@ unfolded phone or a small tablet, and a full side menu with lists beside details
 
 ## Put it on phones for testing
 
-Needs a free Expo account and the conference's Apple developer account.
+[Try it on a phone or tablet](docs/TRY-ON-A-DEVICE.md) has the steps. Expo Go is free and works today. On an iPhone or iPad it
+must be signed in to the same Expo account as the computer. An installed iPhone app needs the conference's paid Apple account.
 
-    npx eas-cli@latest init
-    npx eas-cli@latest build --profile practice --platform all
-
-`org.imsda.imadventist` in `app.json` is the app's permanent name in both stores. Confirm it before the first store upload,
-because it can't be changed after that.
+`org.imsda.imadventist` in `app.json` is the app's permanent name in both stores. It is confirmed, and it
+can't be changed after the first store upload.
 
 ## Read next
 

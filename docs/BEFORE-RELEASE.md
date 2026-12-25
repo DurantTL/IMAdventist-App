@@ -9,7 +9,7 @@
 - [ ] Publish a privacy policy and terms, and set their addresses
 - [ ] Legal check: photo wording, the parent's permission for teen chat, slip and health form signatures
 - [ ] Approve a rule for health information on staff tablets before camp tools use real data
-- [ ] Confirm the app's permanent name, `org.imsda.imadventist`
+- [x] Confirm the app's permanent name, `org.imsda.imadventist`
 - [ ] Open the Google Play account
 
 ## Still to build or try
