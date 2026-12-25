@@ -34,6 +34,8 @@ export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) =>
   if (nav === "bar") return <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: c.card, paddingBottom: Math.max(inset.bottom, 6), paddingTop: 5, borderTopWidth: 1, borderTopColor: c.line }}>{tabs.main.map(item)}</View>;
   return (
     <View accessibilityRole="tablist" style={{ width: (side ? 232 : 92) + inset.left, paddingLeft: inset.left + (side ? 12 : 6), paddingRight: side ? 12 : 6, paddingTop: inset.top, backgroundColor: c.card, borderRightWidth: 1, borderRightColor: c.line }}>
+      {/* One dark strip behind the whole status bar. An iPad colors its clock and date together, so half white and half dark hides one of them. */}
+      <View style={{ position: "absolute", top: 0, left: 0, right: -1, height: inset.top, backgroundColor: c.bar }} />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: side ? "flex-start" : "center", gap: 10, minHeight: 66, paddingLeft: side ? 6 : 0 }}><Logo />{side ? <Txt kind="h3" style={{ fontSize: 18 }}>IMAdventist</Txt> : null}</View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: side ? 3 : 5, paddingBottom: inset.bottom + 12, alignItems: side ? "stretch" : "center" }}>
         {tabs.main.map(item)}
