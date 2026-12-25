@@ -3,7 +3,7 @@
  * key or password here. Change them in eas.json or a local .env file (see docs/CONNECTING.md).
  */
 export type SignInWay = "practice" | "browser" | "password" | "text" | "email";
-export type Area = "events" | "community" | "family" | "club" | "classes" | "camp" | "campStaff" | "office";
+export type Area = "events" | "community" | "family" | "club" | "clubs" | "classes" | "camp" | "campStaff" | "office";
 
 const env = {
   data: process.env.EXPO_PUBLIC_DATA,
@@ -21,7 +21,7 @@ const list = <T extends string>(v: string | undefined, all: readonly T[], fallba
   const wanted = v?.split(",").map((x) => x.trim()).filter((x): x is T => (all as readonly string[]).includes(x));
   return wanted?.length ? wanted : [...fallback];
 };
-const areas = ["events", "community", "family", "club", "classes", "camp", "campStaff", "office"] as const;
+const areas = ["events", "community", "family", "club", "clubs", "classes", "camp", "campStaff", "office"] as const;
 const practice = env.data !== "live";
 const ways = list<SignInWay>(env.signIn, ["practice", "browser", "password", "text", "email"], practice ? ["practice"] : ["browser"]);
 

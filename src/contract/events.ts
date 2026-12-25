@@ -11,7 +11,7 @@ const ok = z.object({ ok: z.literal(true) });
 const none = z.object({});
 const person = z.object({ id, name: z.string() });
 
-export const eventRoles = ["director", "parent", "teen", "teacher", "music", "staff"] as const;
+export const eventRoles = ["director", "parent", "teen", "teacher", "music", "staff", "areaCoordinator", "youthAdmin", "clubsAdmin"] as const;
 export type EventRole = (typeof eventRoles)[number];
 
 export const meSchema = z.object({
@@ -95,6 +95,14 @@ const childSchema = z.object({
 });
 export type Child = z.infer<typeof childSchema>;
 
+const areaClubSchema = z.object({
+  id, name: z.string(), church: z.string(), kind: z.enum(["pathfinder", "adventurer"]), members: z.number().int(),
+  record: z.object({ month: z.string(), status: z.enum(["not started", "started", "sent", "reviewed"]) }),
+  late: z.array(z.string()).describe("Months whose record is past due and not sent, oldest first"),
+  next: z.object({ eventId: id, name: z.string(), startsAt: time, going: z.number().int() }).nullable().describe("The next club event, and how many this club has signed up"),
+});
+export type AreaClub = z.infer<typeof areaClubSchema>;
+
 export const signature = z.object({
   name: z.string().trim().min(3, "Type the full name of the person signing."),
   drawing: z.string().max(40_000).describe("SVG path data drawn with a finger, or empty when typed only"),
@@ -115,7 +123,7 @@ export const eventsContract = {
     output: registrationSchema,
   }),
 
-  webLink: op({ method: "POST", path: "/web-link", input: z.object({ to: z.string().max(200).describe("A named destination, never a raw address: pay:<registrationId>, register:<eventId>, club:roster, club:reports, club:forms, club:money, music, records") }), output: z.object({ url: z.string(), expiresAt: time }), note: "A short-lived link that works once and opens the website already signed in. Two-step sign-in still applies there." }),
+  webLink: op({ method: "POST", path: "/web-link", input: z.object({ to: z.string().max(200).describe("A named destination, never a raw address: pay:<registrationId>, register:<eventId>, club:roster, club:reports, club:forms, club:money, music, records, area:records, area:approvals, area:club:<clubId>, youth") }), output: z.object({ url: z.string(), expiresAt: time }), note: "A short-lived link that works once and opens the website already signed in. Two-step sign-in still applies there." }),
 
   feed: op({ method: "GET", path: "/community", input: z.object({ eventId: id.optional(), topic: z.enum(topics).optional() }), output: z.object({ posts: z.array(postSchema), spaces: z.array(z.object({ eventId: id, name: z.string(), closesAt: time, conduct: z.string(), accepted: z.boolean() })) }), note: "Posts from the communities this person belongs to, newest first, pinned on top. Posts by blocked people are left out." }),
   acceptConduct: op({ method: "POST", path: "/community/:eventId/conduct", input: z.object({ eventId: id }), output: ok, note: "Accept the community rules once before posting." }),
@@ -154,13 +162,17 @@ export const eventsContract = {
   answerSignup: op({ step: true, method: "POST", path: "/clubs/:clubId/signups/:signupId", input: z.object({ clubId: id, signupId: id, accept: z.boolean() }), output: ok, note: "Accept or decline a child's sign-up." }),
   remindSlips: op({ step: true, method: "POST", path: "/clubs/:clubId/slip-reminder", input: z.object({ clubId: id }), output: z.object({ families: z.number().int() }), note: "Remind the club's own families whose permission slip is missing." }),
 
+  areaClubs: op({ step: true, method: "GET", path: "/area/clubs", input: none, output: z.object({ scope: z.string().describe("Which clubs these are, in words: Every club, or Pathfinder clubs"), clubs: z.array(areaClubSchema) }), note: "Every club an area coordinator, youth admin or clubs administrator looks after, and no other. Counts only: no member names here." }),
+  areaClub: op({ step: true, method: "GET", path: "/area/clubs/:clubId", input: z.object({ clubId: id }), output: areaClubSchema.extend({ list: z.array(z.object({ id, name: z.string(), level: z.string() })) }), note: "One of those clubs with its member names and class levels, view only. No ages, birth dates, health, guardians or contact details. Answer 404 for a club outside what this person looks after." }),
+
   family: op({ method: "GET", path: "/family", input: none, output: z.object({ children: z.array(childSchema) }), note: "A parent's own children: progress, slips and what is next. A teen gets their own record. No health information." }),
   signSlip: op({ method: "POST", path: "/slips/:slipId/sign", input: z.object({ slipId: id, signature, rid }), output: ok, offline: true, note: "Sign a permission slip." }),
 
   classes: op({ method: "GET", path: "/classes", input: none, output: z.object({ teaching: z.boolean(), classes: z.array(z.object({ id, name: z.string(), eventName: z.string(), when: z.string(), place: z.string(), seats: z.number().int(), students: z.array(z.object({ id, name: z.string(), club: z.string(), mark: z.enum(["none", "here", "done"]) })) })) }), note: "A teacher's classes with students, or a teen's own classes with an empty list of students." }),
   markStudent: op({ method: "POST", path: "/classes/:classId/marks", input: z.object({ classId: id, studentId: id, mark: z.enum(["none", "here", "done"]), rid }), output: ok, offline: true, note: "Mark a student here or finished." }),
 
-  desk: op({ method: "GET", path: "/desk/:eventId", input: z.object({ eventId: id }), output: z.object({ eventName: z.string(), parties: z.array(registrationSchema) }), note: "The check-in list. Event staff only." }),
+  desks: op({ method: "GET", path: "/desk", input: none, output: z.object({ events: z.array(eventSchema.pick({ id: true, name: true, place: true, startsAt: true })) }), note: "The events this person may check people in for. Empty for everyone else." }),
+  desk: op({ method: "GET", path: "/desk/:eventId", input: z.object({ eventId: id }), output: z.object({ eventName: z.string(), parties: z.array(registrationSchema) }), note: "The check-in list, for an event in `desks` only." }),
   deskCheckIn: op({ method: "POST", path: "/desk/:eventId/check-ins", input: z.object({ eventId: id, personIds: z.array(id).min(1).optional(), pass: z.string().max(200).optional(), rid }), output: z.object({ names: z.array(z.string()), already: z.boolean() }), offline: true, note: "Check people in by list or by a scanned pass." }),
   deskUndo: op({ method: "POST", path: "/desk/:eventId/undo", input: z.object({ eventId: id, personId: id }), output: ok, note: "Undo a check-in." }),
   review: op({ method: "GET", path: "/review", input: none, output: z.object({

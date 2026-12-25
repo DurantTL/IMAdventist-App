@@ -33,7 +33,7 @@ export default function Me() {
   return (
     <Screen>
       <Loaded from={me}>{(d) => <>
-        <Card style={{ alignItems: "center", gap: 7, paddingVertical: 24 }}><Avatar name={d.name} size={104} /><Txt kind="h1" center>{d.name}</Txt><View><Pill tone="ok">{p.campRole ? `Camp ${p.campRole}` : d.roleText}</Pill></View>{d.about ? <Txt center>{d.about}</Txt> : null}<View><Btn small label="Edit profile" onPress={() => setEdit(true)} /></View></Card>
+        <Card style={{ alignItems: "center", gap: 7, paddingVertical: 24 }}><Avatar name={d.name} size={104} /><Txt kind="h1" center>{d.name}</Txt><View><Pill tone="ok">{p.campRole && !p.both ? `Camp ${p.campRole}` : d.roleText}</Pill></View>{d.about ? <Txt center>{d.about}</Txt> : null}<View><Btn small label="Edit profile" onPress={() => setEdit(true)} /></View></Card>
         <Cols even>
           <View style={{ gap: 16 }}>
             <Card title="Mine">{[...more.map((t) => ({ t: t.label, icon: t.icon, href: t.href })), ...(groupOpen("events") ? [{ t: "My passes", icon: "pass", href: "/events/passes" }] : []), { t: "Alerts", icon: "bell", href: "/notices" }].map((x, i) => <Row key={x.href} first={i === 0} icon={x.icon} title={x.t} onPress={() => router.navigate(x.href as Href)} />)}{waiting.length ? <Row icon="clock" title="Waiting to send" badge={waiting.length} onPress={() => router.push("/waiting")} /> : null}</Card>
