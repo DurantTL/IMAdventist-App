@@ -13,7 +13,7 @@ connected to a real system yet.
 | Everyone | Find events, register, show a pass, join the event's community and group chats, report or hide people, larger words, dark colors, delete their account |
 | Parents | Sign permission slips, see progress, sign up for camp, keep the health form, pickup list, packing, store limit, photos, messages with camp |
 | Club directors | Attendance, sign-ups, slip reminders, and one tap to the website for bigger jobs |
-| Leaders over many clubs | An area coordinator sees the clubs in their ministry. A youth admin and a clubs administrator see every club. Late records first, then each club's members, view only, and check-in for their own events |
+| Leaders over many clubs | An area coordinator sees the clubs in their ministry. A clubs administrator sees every club. A youth admin does too, after starting a two-hour view that is kept on record. Reports past due first, then each club's members, view only, and check-in for their own events |
 | Someone with a club job and a camp job | One home page for both, and a Clubs / Camp switch that changes the menu |
 | Teens | Their own classes, progress and supervised groups. No event community |
 | Teachers | Class lists and marks |

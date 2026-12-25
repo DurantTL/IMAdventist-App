@@ -137,22 +137,26 @@ const jobs = {
     const out = await person("phone"); await out.p.goto(`${base}/notices`); await out.sees("Sign in to see your alerts."); await out.look("alerts-signed-out"); await out.done();
   },
   ...Object.fromEntries(["small", "tablet"].map((size) => [`manyClubs ${size}`, async () => {
-    const t = await person(size); await t.signIn("Jamie"); await t.tap("See the clubs"); await t.confirm(); await t.sees("Pathfinder clubs · 3");
+    const t = await person(size); await t.signIn("Jamie"); await t.sees("Check on your clubs"); await t.tap("See the clubs"); await t.confirm(); await t.sees("Pathfinder clubs · 3");
     assert.equal(await t.seen(t.p.getByText(/Oak Bend/)).count(), 0, "an area coordinator sees only their ministry");
-    await t.tap(/^Maple Hollow Pathfinders\. Monthly Record/); await t.sees("Fern A."); await t.look("one-club"); await t.tap("Back");
+    await t.tap(/^Maple Hollow Pathfinders\. Monthly Record for/); await t.sees("Fern A."); await t.look("one-club"); await t.tap("Back");
     await t.fill("Club or church", "cedar"); await t.tap(/^Cedar Hill Pathfinders\. Cedar/); await t.sees("5 people signed up");
     const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !saved.includes("Ari P."), "member names are not in the saved screens");
-    await t.tap("Back"); await t.signIn("Reese"); await t.menu("Clubs"); await t.confirm(); await t.pick("Adventurer"); await t.sees(/^Prairie Lane/); await t.look("every-club");
+    await t.tap("Back"); await t.signIn("Reese"); await t.menu("Clubs"); await t.confirm(); await t.sees("Look at the clubs"); await t.look("start-view");
+    assert.equal(await t.seen(t.p.getByText(/Cedar Hill/)).count(), 0, "no clubs before the view starts");
+    await t.tap("Start two-hour view"); await t.sees(/^View only until/); await t.pick("Adventurer"); await t.sees(/^Prairie Lane/); await t.look("every-club");
+    await t.tap(/^Prairie Lane/); await t.sees("Lane B."); await t.tap("Stop viewing"); await t.sees("Look at the clubs"); assert.equal(await t.seen(t.p.getByText("Lane B.")).count(), 0, "names go when the view ends");
+    await t.tap("Start two-hour view"); await t.sees("Lane B."); await t.tap("Back"); await t.menu("Home"); await t.sees("2 clubs have a report past due");
     await t.done();
   }])),
   async bothJobs() {
-    const t = await person("phone"); await t.signIn("Skyler"); await t.sees("2 clubs have a late Monthly Record"); await t.sees("More is waiting in camp"); await t.look("both-clubs");
+    const t = await person("phone"); await t.signIn("Skyler"); await t.sees("Check on your clubs"); assert.equal(await t.seen(t.p.getByText(/have a report past due/)).count(), 0, "past due waits for the second step"); await t.sees("More is waiting in camp"); await t.look("both-clubs");
     assert.equal(await t.seen(t.p.getByText(/medicine|health/i)).count(), 0, "no camp health on the clubs side");
     await t.menu("Clubs"); await t.confirm(); await t.sees("Every club · 6"); await t.look("both-clubs-page");
     await t.pick("Camp"); await t.sees("Today at camp"); await t.look("both-camp"); assert.equal(await t.seen(t.p.getByRole("tab", { name: "Clubs" })).count(), 0);
     assert.match(await t.p.evaluate(() => JSON.stringify(localStorage)), /side[^}]{0,8}camp/, "the last side is remembered"); await t.menu("Arrive"); await t.menu("Today"); await t.sees("Today at camp");
     // A link to the other side takes the menu with it.
-    await t.tap(/^2 clubs have a late/); await t.seen(t.p.getByRole("tab", { name: "Clubs" })).waitFor(); await t.done();
+    await t.tap(/^2 clubs have a report past due/); await t.seen(t.p.getByRole("tab", { name: "Clubs" })).waitFor(); await t.done();
   },
   async teen() {
     const t = await person("phone"); await t.signIn("Jo"); await t.menu("Community"); assert.equal(await t.seen(t.p.getByRole("radio", { name: "Feed" })).count(), 0, "teens have no event feed");

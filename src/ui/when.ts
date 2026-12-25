@@ -4,6 +4,8 @@ export const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-US", 
 export const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 /** A plain YYYY-MM-DD day, which must not shift with the time zone. */
 export const plainDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/** A YYYY-MM month in words. */
+export const monthName = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString("en-US", { month: "long" });
 export function range(from: string, to: string) { const a = shortDay(from), b = shortDay(to); return a === b ? a : `${a} – ${b}`; }
 export function until(iso: string, now = new Date()) {
   const days = Math.round((midnight(new Date(iso)) - midnight(now)) / DAY);

@@ -14,7 +14,7 @@ export const people: PracticePerson[] = [
   { id: "jamie", name: "Jamie Sample", text: "Area coordinator, Pathfinder clubs", roles: ["areaCoordinator"], camp: null, family: false, adult: true, ministries: ["pathfinder"] },
   { id: "reese", name: "Reese Example", text: "Youth admin, every club", roles: ["youthAdmin"], camp: null, family: false, adult: true },
   { id: "blair", name: "Blair Placeholder", text: "Clubs administrator", roles: ["clubsAdmin"], camp: null, family: false, adult: true },
-  { id: "skyler", name: "Skyler Example", text: "Youth director and camp director", roles: ["youthAdmin"], camp: "director", family: false, adult: true },
+  { id: "skyler", name: "Skyler Example", text: "Youth director and camp director", roles: ["youthAdmin", "clubsAdmin"], camp: "director", family: false, adult: true },
   { id: "sam", name: "Sam Sample", text: "Camp director", roles: [], camp: "director", family: false, adult: true },
   { id: "noel", name: "Noel Example", text: "Camp nurse", roles: [], camp: "nurse", family: false, adult: true },
   { id: "pat", name: "Pat Moreno", text: "Camp counselor", roles: [], camp: "counselor", family: false, adult: true },

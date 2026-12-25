@@ -45,7 +45,11 @@ export type Toast = { text: string; bad: boolean; key: number };
 export const toast = store<Toast | null>(null);
 export const say = (text: string, bad = false) => toast.set({ text, bad, key: Date.now() });
 export const explain = (e: unknown) => (e instanceof Error && (e instanceof Refusal || e instanceof NoSignal) ? e.message : "Something went wrong. Try again.");
-const noticeStep = (e: unknown) => { if (e instanceof Refusal && e.code === "STEP_UP_REQUIRED") forgetStep(); };
+const noticeStep = (e: unknown) => {
+  if (e instanceof Refusal && e.code === "STEP_UP_REQUIRED") forgetStep();
+  // The club view ended on the system's side. Asking again closes the club pages.
+  if (e instanceof Refusal && e.code === "CLUB_VIEW_REQUIRED") void queries.invalidateQueries({ predicate: (q) => q.queryKey[2] === "clubView" });
+};
 
 /* ---------- reading ---------- */
 export const queries = new QueryClient({
@@ -74,6 +78,9 @@ export function useRead<S extends SystemName, K extends keyof Contracts[S] & str
     ...(op.health ? { gcTime: 60_000 } : {}),
   });
 }
+
+/** Takes club records and member names out of memory when a club view ends. */
+export const dropClubs = () => queries.removeQueries({ predicate: (q) => q.queryKey[2] === "areaClubs" || q.queryKey[2] === "areaClub" });
 
 /* ---------- doing ---------- */
 export const outbox = new Outbox({
@@ -135,10 +142,10 @@ export function useDo<S extends SystemName, K extends keyof Contracts[S] & strin
 export async function start() {
   if (practice) {
     const [e, c] = await Promise.all([keep.read<{ v: number; db: EventsDb }>("practice-events"), keep.read<{ v: number; day: string; db: CampDb }>("practice-camp")]);
-    if (e?.v === 2) practice.events.load(e.db);
+    if (e?.v === 3) practice.events.load(e.db);
     // Practice camp is always on arrival day, so yesterday's copy is dropped.
     if (c?.v === 1 && c.day === new Date().toDateString()) practice.camp.load(c.db);
-    practice.events.onChange((db) => { void keep.write("practice-events", { v: 2, db }); });
+    practice.events.onChange((db) => { void keep.write("practice-events", { v: 3, db }); });
     practice.camp.onChange((db) => { void keep.write("practice-camp", { v: 1, day: new Date().toDateString(), db }); });
   }
   outbox.load(JSON.parse(await sealed.getItem("waiting") ?? "[]") as Waiting[]);
@@ -161,12 +168,18 @@ async function stopAlerts() {
   await keep.drop("alert-device");
 }
 
+/** A running club view ends at sign-out. The system also ends it by itself. */
+async function stopClubView(person: string) {
+  const view = queries.getQueryData<{ until: string | null }>([person, "events", "clubView", {}]);
+  if (view?.until) try { await call("events", "stopClubView", {}); } catch { /* It runs out by itself. */ }
+}
+
 /** Clears this person's saved screens from the device. Unsent work is dropped only after they were warned. */
 export async function signOut() {
   const s = session.get();
   if (!s) return;
   // Alerts for this person must stop reaching a device someone else may pick up.
-  await Promise.race([stopAlerts(), new Promise((r) => setTimeout(r, 3000))]);
+  await Promise.race([Promise.all([stopAlerts(), stopClubView(s.personId)]), new Promise((r) => setTimeout(r, 3000))]);
   outbox.dropAll(s.personId);
   await setSession(null);
   queries.clear();
