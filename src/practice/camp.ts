@@ -1,5 +1,6 @@
 import { campContract, type CampContract, type CampRole, type HealthField } from "@/contract/camp";
 import type { Handlers } from "@/contract/core";
+import { ageOn } from "@/ui/when";
 import { personById } from "./accounts";
 import { clock, newId, no, PracticeSystem, type Done } from "./system";
 
@@ -12,8 +13,6 @@ type Kid = {
 const D = 86_400_000;
 const day = (offset: number) => { const d = new Date(Date.now() + offset * D); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-/** Whole years old on a day. Both are YYYY-MM-DD. */
-const ageOn = (born: string, on: string) => Number(on.slice(0, 4)) - Number(born.slice(0, 4)) - (on.slice(5) < born.slice(5) ? 1 : 0);
 /** A made-up birthday, a hundred days ago, that gives this age. */
 const bornFor = (age: number) => { const d = day(-100); return `${Number(d.slice(0, 4)) - age}-${d.slice(5) === "02-29" ? "02-28" : d.slice(5)}`; };
 const AS_NEEDED = "As needed";

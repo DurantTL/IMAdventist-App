@@ -35,6 +35,19 @@ person's saved screens and unsent work, and turns off their alerts on that devic
 page again with `max_age=300` and asks for `acr` `urn:imsda:acr:2step`. It is also forgotten when the app starts, and after two
 minutes in the background. The system must check `acr` and `auth_time` itself: the app's own check is only a courtesy.
 
+**How long the second step lasts.** The app asks again after 15 minutes, when it starts, and after two minutes in the
+background. When it asks, `max_age` is 300, so the sign-in page wants a sign-in from the last five minutes, not an older one.
+The systems should count 15 minutes from `auth_time`. One length for both is a choice for a person, and 15 minutes is only the
+proposal.
+
+**The name of the second step** (`acr`) is a setting, `EXPO_PUBLIC_STEP_ACR`, because each sign-in system uses its own. It is
+`urn:imsda:acr:2step` unless changed.
+
+**After the second step** the app drops each system's old token and asks for a new one, so the system can see the step in it.
+
+**Finding the right account.** Match people by an email address the sign-in system has checked. A texted code alone does not
+prove an email address, so `text` can only be offered to someone whose account is already matched.
+
 ## Requests for sign-in typed into the app
 
 Only for `password`, `text` and `email`. Base address: `<issuer>/app/v1`. A "no" has the same shape as in

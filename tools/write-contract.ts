@@ -47,13 +47,29 @@ project agrees to it.
 - **The system decides.** Every request is checked on the server. The app hides buttons only to be tidy.
 - **Input.** Parts of the path come from the input. The rest is the query for \`GET\` and a JSON body for everything else.
 - **A "no".** Any 4xx answer is \`{ "error": { "code": "...", "message": "..." } }\`. The message is shown to the person as it
-  is, so write it in plain language. Codes the app acts on: \`SIGN_IN_REQUIRED\` (401), \`STEP_UP_REQUIRED\` (403),
-  \`AGREEMENT_REQUIRED\` and \`CONDUCT_REQUIRED\` (409), \`USE_WEBSITE\` (409).
+  is, so write it in plain language. Codes the app acts on:
+
+  | Code | Status | What the app does |
+  | --- | --- | --- |
+  | \`SIGN_IN_REQUIRED\` | 401 | Renews the sign-in once, then asks the person to sign in |
+  | \`SIGN_IN_STEP_REQUIRED\`, \`ACCOUNT_ON_HOLD\` | 403 | Shows the message. Unsent work is kept and tried again later |
+  | \`STEP_UP_REQUIRED\` | 403 | Asks for the second step, then asks again |
+  | \`CLUB_VIEW_REQUIRED\` | 403 | Closes the club pages and offers to start a view |
+  | \`NOT_AVAILABLE\` | 404 | Hides that part of the app until the next sign-in |
+  | \`AGREEMENT_REQUIRED\`, \`CONDUCT_REQUIRED\` | 409 | Shows the message |
+  | \`USE_WEBSITE\` | 409 | Opens the website page for it |
+  | \`CONFLICT\` | 409 | Shows the message and loads what is there now |
+  | \`RATE_LIMITED\` | 429 | Waits as long as \`Retry-After\` says before asking that system anything |
+
+- **Parts that are not on yet.** Feature switches can start off. Answer 404 \`NOT_AVAILABLE\` until a part is ready.
 - **Sent late.** An input with a \`rid\` may arrive long after it was made, or twice. Do each \`rid\` once for each person and
-  give the same kind of answer again.
-- **Second step.** Anything marked health information or second step needs a recent second step. Without one, answer
-  \`STEP_UP_REQUIRED\`.
+  give the first answer again. Late work can be refused, such as for another day or after someone else did it. The app
+  shows the person the message and keeps the work on a list until they have dealt with it.
+- **Second step.** It counts for 15 minutes. What is marked second step always needs one. For health information the system
+  decides: the app asks for the second step when the answer is \`STEP_UP_REQUIRED\`.
 - **Changes.** Adding a field is safe. Removing or renaming one needs a new version, because old apps stay on phones.
+  Where a list says \`other\`, an old app reads a new word as that. Camp health requests have no such fallback, so a new
+  word there needs a new version too.
 - **Health information never moves from one system to the other.** The app never copies it across.
 
 ${section("IMAdventist: events, clubs and community", eventsContract)}
