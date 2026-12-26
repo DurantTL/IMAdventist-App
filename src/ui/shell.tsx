@@ -91,7 +91,12 @@ export function KeyScroll({ children, ...more }: ScrollViewProps) {
   useEffect(() => { const up = Keyboard.addListener("keyboardDidShow", reveal); return () => up.remove(); }, [reveal]);
   return (
     <Typing.Provider value={asked}>
-      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { at.current = e.nativeEvent.contentOffset.y; }} onLayout={(e) => { tall.current = e.nativeEvent.layout.height; reveal(); }} {...more}>{children}</ScrollView>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { at.current = e.nativeEvent.contentOffset.y; }} onLayout={(e) => {
+        const { height } = e.nativeEvent.layout, less = height < tall.current;
+        tall.current = height;
+        // Less room can hide the box. More room, as when the keyboard closes, can't.
+        if (less) reveal();
+      }} {...more}>{children}</ScrollView>
     </Typing.Provider>
   );
 }
