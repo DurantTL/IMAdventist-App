@@ -63,21 +63,28 @@ const Logo = () => <View style={{ width: 40, height: 40, borderRadius: 11, backg
 /** Scrolls like any page, and brings the box someone is typing in, with the button under it, above the keyboard. */
 export function KeyScroll({ children, ...more }: ScrollViewProps) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null), at = useRef(0), tall = useRef(0), typing = useRef<Caret>("start");
-  const reveal = useCallback(() => {
+  const soon = useRef<ReturnType<typeof setTimeout>>(undefined), going = useRef({ to: 0, until: 0 });
+  const look = useCallback(() => {
     const box = isWeb || !Keyboard.isVisible() ? null : TextInput.State.currentlyFocusedInput(), page = scroll.current?.getInnerViewRef();
     // A box on another page or panel is not inside this one, and then nothing moves.
     if (box && page) box.measureLayout(page, (_x, y, _w, h) => {
+      // While the page is still moving, judge from where it will stop.
+      const from = Date.now() < going.current.until ? going.current.to : at.current;
+      const go = (to: number) => { going.current = { to, until: Date.now() + 400 }; scroll.current?.scrollTo({ y: to, animated: true }); };
       const high = Math.max(0, y - 36);
       if (h + 60 > tall.current && typing.current !== "start") {
         // Longer than the space there is: follow the last line as it grows, and leave someone alone who is changing the middle.
         const last = y + h + 24 - tall.current;
-        if (typing.current === "end" && at.current < last) scroll.current?.scrollTo({ y: last, animated: true });
+        if (typing.current === "end" && from < last) go(last);
         return;
       }
       const low = y + h + 110 - tall.current;
-      if (at.current < low || at.current > high) scroll.current?.scrollTo({ y: Math.min(Math.max(low, 0), high), animated: true });
+      if (from < low || from > high) go(Math.min(Math.max(low, 0), high));
     }, () => {});
   }, []);
+  // Moving from one box to the next sends several signs at once, the first of them about the old box. One look after the last is enough.
+  const reveal = useCallback(() => { clearTimeout(soon.current); soon.current = setTimeout(look, 60); }, [look]);
+  useEffect(() => () => clearTimeout(soon.current), []);
   const asked = useCallback((caret: Caret) => { typing.current = caret; reveal(); }, [reveal]);
   useEffect(() => { const up = Keyboard.addListener("keyboardDidShow", reveal); return () => up.remove(); }, [reveal]);
   return (
