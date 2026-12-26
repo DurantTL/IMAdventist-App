@@ -7,7 +7,7 @@ import { queries, toast, useNoSignal, useRead, useStepWanted, useWaiting } from 
 import { useNotices } from "@/data/notices";
 import { useSession } from "@/data/session";
 import { Icon } from "./icons";
-import { Avatar, Badge, RoundBtn, Txt, Typing, s } from "./kit";
+import { Avatar, Badge, RoundBtn, Txt, Typing, type Caret, s } from "./kit";
 import { isWeb, useLayout, useLook } from "./theme";
 import { useWebPage } from "./web-page";
 import { sideOf, usePerson, type Tab } from "@/data/person";
@@ -62,18 +62,26 @@ const Logo = () => <View style={{ width: 40, height: 40, borderRadius: 11, backg
 /* ---------- typing on a phone ---------- */
 /** Scrolls like any page, and brings the box someone is typing in, with the button under it, above the keyboard. */
 export function KeyScroll({ children, ...more }: ScrollViewProps) {
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null), at = useRef(0), tall = useRef(0);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null), at = useRef(0), tall = useRef(0), typing = useRef<Caret>("start");
   const reveal = useCallback(() => {
     const box = isWeb || !Keyboard.isVisible() ? null : TextInput.State.currentlyFocusedInput(), page = scroll.current?.getInnerViewRef();
     // A box on another page or panel is not inside this one, and then nothing moves.
     if (box && page) box.measureLayout(page, (_x, y, _w, h) => {
-      const low = y + h + 110 - tall.current, high = Math.max(0, y - 36);
+      const high = Math.max(0, y - 36);
+      if (h + 60 > tall.current && typing.current !== "start") {
+        // Longer than the space there is: follow the last line as it grows, and leave someone alone who is changing the middle.
+        const last = y + h + 24 - tall.current;
+        if (typing.current === "end" && at.current < last) scroll.current?.scrollTo({ y: last, animated: true });
+        return;
+      }
+      const low = y + h + 110 - tall.current;
       if (at.current < low || at.current > high) scroll.current?.scrollTo({ y: Math.min(Math.max(low, 0), high), animated: true });
     }, () => {});
   }, []);
+  const asked = useCallback((caret: Caret) => { typing.current = caret; reveal(); }, [reveal]);
   useEffect(() => { const up = Keyboard.addListener("keyboardDidShow", reveal); return () => up.remove(); }, [reveal]);
   return (
-    <Typing.Provider value={reveal}>
+    <Typing.Provider value={asked}>
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { at.current = e.nativeEvent.contentOffset.y; }} onLayout={(e) => { tall.current = e.nativeEvent.layout.height; reveal(); }} {...more}>{children}</ScrollView>
     </Typing.Provider>
   );
