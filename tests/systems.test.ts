@@ -180,12 +180,14 @@ describe("camp", () => {
     await expect(as("dana").camp("form", { camperId: "riley" })).rejects.toMatchObject({ status: 403 });
   });
   it("waits for the medicine count before check-in, whoever asks", async () => {
-    const office = as("kim").camp; const nurse = as("noel").camp; const base = { camperId: "harper", filledIn: {}, note: "", signature, doneAt };
+    const office = as("kim").camp; const nurse = as("noel").camp; const base = { camperId: "harper", filledIn: {}, careVersion: 1, note: "", signature, doneAt };
     await expect(office("checkIn", { ...base, screening: no4, rid: rid() })).rejects.toThrow(/counts the medicines first/);
     await expect(nurse("checkIn", { ...base, screening: no4, rid: rid() })).rejects.toThrow(/counts the medicines first/);
     expect((await nurse("care", {})).uncounted.map((k) => k.camperId)).toContain("harper");
-    await expect(nurse("countMedicines", { camperId: "harper", counts: { m2: 7 }, rid: rid(), doneAt })).rejects.toThrow(/Count each/);
-    await nurse("countMedicines", { camperId: "harper", counts: { m2: 7, m3: 0 }, rid: rid(), doneAt });
+    await expect(nurse("countMedicines", { camperId: "harper", counts: { m2: 7 }, seen: 0, rid: rid(), doneAt })).rejects.toThrow(/Count each/);
+    await nurse("countMedicines", { camperId: "harper", counts: { m2: 7, m3: 0 }, seen: 0, rid: rid(), doneAt });
+    // A count made on another tablet before that one, but sent after it.
+    await expect(as("sam").camp("countMedicines", { camperId: "harper", counts: { m2: 1, m3: 1 }, seen: 0, rid: rid(), doneAt })).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(office("checkIn", { ...base, screening: [true, false, false, false], rid: rid() })).rejects.toThrow(/Write down/);
     await office("checkIn", { ...base, screening: no4, rid: rid() });
     expect((await nurse("care", {})).notBrought).toMatchObject([{ medicine: "Inhaler" }]);
@@ -219,15 +221,39 @@ describe("camp", () => {
     await nurse("addMedicine", add); await nurse("addMedicine", add);
     expect((await nurse("round", {})).doses.filter((d) => d.medicine === "Eye drops")).toHaveLength(1);
   });
-  it("opens the whole form to the nurse only, and a correction says who and why", async () => {
-    await expect(as("pat").camp("form", { camperId: "sky" })).rejects.toMatchObject({ status: 403 });
-    const nurse = as("noel").camp; await expect(nurse("correctForm", { camperId: "sky", field: "food", value: "No dairy", why: "" })).rejects.toThrow(/Say why/);
-    await nurse("correctForm", { camperId: "sky", field: "food", value: "No dairy", why: "The parent told me." });
-    expect(await nurse("form", { camperId: "sky" })).toMatchObject({ form: { food: "No dairy" }, corrections: [{ field: "food", why: "The parent told me." }] });
+  it("takes missing answers at the desk, but not an unfinished health form", async () => {
+    const office = as("kim").camp, base = { filledIn: {}, careVersion: 1, screening: no4, note: "", signature, doneAt };
+    const needs = async (id: string) => (await office("campers", {})).campers.find((c) => c.id === id)!.missing.map((m) => m.key);
+    expect(await needs("quinn")).toEqual(["form"]); expect(await needs("rowan")).toEqual(["activity"]);
+    await expect(office("checkIn", { ...base, camperId: "quinn", rid: rid() })).rejects.toThrow(/finishes the health form/);
+    await expect(office("checkIn", { ...base, camperId: "rowan", rid: rid() })).rejects.toThrow(/missing answers/);
+    await expect(office("checkIn", { ...base, camperId: "rowan", careVersion: 9, filledIn: { activity: "craft" }, rid: rid() })).rejects.toThrow(/care statement/);
+    await office("checkIn", { ...base, camperId: "rowan", filledIn: { activity: "craft" }, rid: rid() });
+    await expect(office("undoArrival", { camperId: "rowan", step: "checkOut" })).rejects.toMatchObject({ code: "CONFLICT" });
+    await office("undoArrival", { camperId: "rowan", step: "checkIn" }); expect(await needs("rowan")).toEqual([]);
   });
-  it("takes an incident about a visitor, and a note from any staff member", async () => {
+  it("has the parent sign again when a medicine is added before check-in", async () => {
+    const nurse = as("noel").camp, add = { camperId: "emerson", name: "Eye drops", dose: "1 drop", brought: 1, doneAt };
+    await expect(nurse("addMedicine", { ...add, time: "3:07 AM", rid: rid() })).rejects.toThrow(/from the list/);
+    await nurse("addMedicine", { ...add, time: "9:00 PM", rid: rid() });
+    expect((await nurse("campers", {})).campers.find((c) => c.id === "emerson")!.missing).toMatchObject([{ key: "signature" }]);
+  });
+  it("names no health matter in what the device keeps", async () => {
+    await as("noel").camp("addVisit", { camperId: "avery", text: "Headache after lunch.", care: "Rest", familyTold: true, rid: rid(), doneAt });
+    for (const who of ["noel", "sam", "kim"]) expect(JSON.stringify((await as(who).camp("today", {})).todos)).not.toMatch(/medicine|health|nurse/i);
+    expect(JSON.stringify([await as("morgan").camp("notices", {}), (await as("morgan").camp("children", {})).children.map((k) => k.updates)])).not.toMatch(/medicine|health|nurse/i);
+  });
+  it("opens the whole form to the nurse only, and a correction never leaves an answer empty", async () => {
+    await expect(as("pat").camp("form", { camperId: "sky" })).rejects.toMatchObject({ status: 403 });
+    const nurse = as("noel").camp; const now = { camperId: "sky", allergies: "None", food: "No dairy", limits: "No deep water swimming" }; await expect(nurse("correctForm", { ...now, allergies: " " })).rejects.toThrow(/Write None/);
+    await nurse("correctForm", now);
+    const whole = await nurse("form", { camperId: "sky" }); expect(whole).toMatchObject({ form: { food: "No dairy" }, corrections: [{ by: "Noel Example" }] });
+    expect(whole.form.sections.map((x) => x.title)).toEqual(["Health history", "Parents and backup contacts", "Insurance", "Immunizations", "Agreements"]);
+  });
+  it("takes an incident about a visitor, and a behavior note only from jobs that write them", async () => {
     await as("pat").camp("incident", { kind: "injury", camperId: null, what: "A visitor tripped on the dock.", done: "Gave first aid", rid: rid(), doneAt });
     await as("pat").camp("behaviorNote", { camperId: "sky", text: "Helped a new camper settle in.", rid: rid(), doneAt });
+    await expect(as("kim").camp("behaviorNote", { camperId: "sky", text: "Not a job that writes notes.", rid: rid(), doneAt })).rejects.toMatchObject({ status: 403 });
     await expect(as("morgan").camp("behaviorNote", { camperId: "riley", text: "Not staff at all.", rid: rid(), doneAt })).rejects.toMatchObject({ status: 403 });
   });
   it("shares a photo only when every child in it has a yes", async () => {
@@ -239,6 +265,21 @@ describe("camp", () => {
   });
   it("joins the waitlist when a week is full", async () => {
     expect(await as("morgan").camp("signUp", { childId: null, first: "Sample", last: "Child", birthDate: `${new Date().getFullYear() - 12}-12-31`, village: "female", weekId: "jr2", rid: rid() })).toMatchObject({ waitlisted: true });
+  });
+  it("sends an application to the website, and a grown-up first in a household week", async () => {
+    const born = (age: number) => `${new Date().getFullYear() - age}-01-01`, up = { childId: null, first: "Sample", last: "Person", village: "female" as const };
+    const go = (age: number, weekId: string) => as("morgan").camp("signUp", { ...up, birthDate: born(age), weekId, rid: rid() });
+    await expect(go(16, "lead")).rejects.toMatchObject({ code: "USE_WEBSITE" }); await expect(go(9, "family")).rejects.toThrow(/grown-up/);
+    const { childId } = await go(40, "family"); await go(9, "family");
+    expect((await as("morgan").camp("children", {})).children.find((k) => k.id === childId)).toMatchObject({ grownUp: true, activityLimit: 0 });
+    await expect(as("morgan").camp("chooseActivity", { childId, activityId: "craft", on: true })).rejects.toThrow(/Grown-ups/);
+  });
+  it("lets staff write to a camper's family, and a family write to the camp director", async () => {
+    const start = { threadId: null, body: "Hello", rid: rid() };
+    await expect(as("morgan").camp("message", { ...start, childId: null, to: "director" })).rejects.toThrow(/who it is about/);
+    await as("morgan").camp("message", { ...start, childId: "riley", to: "director" }); expect((await as("sam").camp("threads", {})).threads[0]).toMatchObject({ to: "director", about: "Riley" });
+    await expect(as("pat").camp("message", { ...start, childId: "riley", to: "office" })).rejects.toMatchObject({ status: 403 });
+    await as("kim").camp("message", { ...start, childId: "riley", to: "office" }); expect((await as("morgan").camp("threads", {})).threads[0]).toMatchObject({ with: "Camp office", about: "Riley" });
   });
 });
 

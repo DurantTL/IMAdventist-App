@@ -13,12 +13,11 @@ export function useNotices() {
     ...(camp ? fromCamp.data?.notices ?? [] : []).map((n) => ({ ...n, system: "camp" as const })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const unread = notices.filter((n) => !n.read);
-  /** Only the ones on the screen. One that arrives in the meantime stays new. */
+  /** For IMAdventist, only the ones on the screen, so one that arrives in the meantime stays new. Camp marks all of its list at once. */
   const markRead = async () => {
-    const ids = (system: "events" | "camp") => unread.filter((n) => n.system === system).map((n) => n.id);
-    const e = ids("events"), c = ids("camp");
+    const e = unread.filter((n) => n.system === "events").map((n) => n.id);
     if (e.length) await readEvents.run({ ids: e });
-    if (c.length) await readCamp.run({ ids: c });
+    if (unread.some((n) => n.system === "camp")) await readCamp.run({});
   };
   // Camp's list still shows when IMAdventist can't be reached, and the other way round.
   const list = events.data || !notices.length ? events : fromCamp;

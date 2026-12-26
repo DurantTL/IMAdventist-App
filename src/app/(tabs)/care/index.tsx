@@ -2,21 +2,21 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 import { newRid, useDo, useRead, useWaiting } from "@/data/app";
+import { saysNone } from "@/features/camp-parts";
 import { CountMedicines } from "@/features/medicines";
 import { PickCamper } from "@/features/pick-camper";
-import { StepIn } from "@/features/step-in";
-import { StepUp } from "@/features/step-up";
+import { CampJob } from "@/features/camp-job";
 import { Avatar, Btn, Card, Check, Chips, Cols, Empty, Field, Loaded, Meter, Pill, Row, Txt, s } from "@/ui/kit";
 import { Screen, Sheet } from "@/ui/shell";
 import { useLook } from "@/ui/theme";
 
-export default function CarePage() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Health information needs a second step."><Inside /></StepUp></StepIn>; }
+export default function CarePage() { return <CampJob page="care" why="Health information needs a second step."><Inside /></CampJob>; }
 
 function Inside() {
   const router = useRouter();
   const care = useRead("camp", "care", {}, { every: 30_000 });
   const read = useDo("camp", "readChange");
-  const counted = useWaiting("countMedicines").map((w) => w.input.camperId);
+  const counted = useWaiting("countMedicines").filter((w) => !w.refused).map((w) => w.input.camperId);
   const [visit, setVisit] = useState(false);
   const [count, setCount] = useState<{ camperId: string; camper: string } | null>(null);
   // A link can open another camper's page. A count left open on top of it could be taken for that camper.
@@ -42,11 +42,13 @@ function Inside() {
   );
 }
 
+// What the waiting list calls each entry. No camper is named there.
+const waits = { given: "Medicine given", refused: "Medicine refused", missed: "Medicine missed", due: "Medicine undone" } as const;
 const words = { given: "Given", refused: "Refused", missed: "Missed" } as const;
 function Round() {
   const { c } = useLook();
   const round = useRead("camp", "round", {}, { every: 20_000 });
-  const record = useDo("camp", "recordDose", { label: "Medicine" });
+  const record = useDo("camp", "recordDose", { label: (d) => waits[d.status] });
   const waiting = useWaiting("recordDose");
   // One answer at a time for each dose, however fast the taps come.
   const saving = useRef(new Set<string>());
@@ -78,7 +80,7 @@ function Round() {
           {!shown.some((d) => !d.asNeeded) ? <Card><Empty>{planned.length ? "Every medicine is done for today." : "No medicines are checked in yet."}</Empty></Card> : null}
           {times.map((t) => <Card key={t} title={t}>{shown.filter((d) => d.time === t).map((d, i) => (
             <View key={d.id} style={{ gap: 11, paddingTop: i ? 13 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
-              <View style={[s.line, { alignItems: "flex-start", gap: 13 }]}><Avatar name={d.camper} size={62} /><View style={[s.flex, { gap: 3 }]}><Txt kind="h3">{d.camper}</Txt><Txt>{d.medicine} · {d.dose}</Txt><Txt kind="small" soft>{d.cabin}</Txt>{d.allergies ? <Pill tone="bad">{`Allergy: ${d.allergies}`}</Pill> : null}</View></View>
+              <View style={[s.line, { alignItems: "flex-start", gap: 13 }]}><Avatar name={d.camper} size={62} /><View style={[s.flex, { gap: 3 }]}><Txt kind="h3">{d.camper}</Txt><Txt>{d.medicine} · {d.dose}</Txt><Txt kind="small" soft>{d.cabin}</Txt>{!d.allergies ? <Pill tone="warn">Allergies not answered</Pill> : saysNone(d.allergies) ? null : <Pill tone="bad">{`Allergy: ${d.allergies}`}</Pill>}</View></View>
               {d.asNeeded ? <View style={{ gap: 9 }}><Txt soft>{d.givenToday ? `Given ${d.givenToday === 1 ? "once" : `${d.givenToday} times`} today${d.undone ? ". An undo is waiting to send" : d.late ? ", last one waiting to send" : `, last at ${d.when}`}` : d.late ? "Undo is waiting to send" : "Not given today"}</Txt>{again === d.id && d.givenToday ? <><Txt bold>{d.undone ? "One was given earlier today." : d.late ? "One was given and is waiting to send." : `One was given at ${d.when}.`} Record one more?</Txt><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn label="No, go back" onPress={() => setAgain(null)} /><Btn tone="gold" label="Yes, one more was given" onPress={() => { setAgain(null); return dose(d, "given"); }} /></View></>
                 : <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Record one given" onPress={() => (d.givenToday ? setAgain(d.id) : dose(d, "given"))} />{d.givenToday ? <Btn tone="link" label="Undo last" onPress={() => dose(d, "due")} /> : null}</View>}</View>
                 : d.status === "due" ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Given" onPress={() => dose(d, "given")} /><Btn label="Refused" onPress={() => dose(d, "refused")} /><Btn label="Missed" onPress={() => dose(d, "missed")} /></View>
@@ -93,18 +95,19 @@ function Round() {
 
 function Visit({ choices, onClose }: { choices: string[]; onClose: () => void }) {
   const add = useDo("camp", "addVisit", { label: "Nurse log", done: "Added to the nurse log." });
-  const [who, setWho] = useState(""), [text, setText] = useState(""), [care, setCare] = useState(""), [tell, setTell] = useState(false), [rid] = useState(newRid);
+  const [who, setWho] = useState(""), [text, setText] = useState(""), [care, setCare] = useState(""), [told, setTold] = useState(false), [rid] = useState(newRid);
   return (
     <Sheet open title="Add to the nurse log" onClose={onClose}>
       <PickCamper here value={who} onChange={setWho} />
       <Field label="What happened?" area value={text} onChangeText={setText} maxLength={1000} />
       <Chips label="Care given" value={care} onChange={setCare} options={choices.map((x) => [x, x] as const)} />
-      <Check on={tell} onChange={setTell}>Tell the family that camp will call them</Check>
-      <Btn wide tone="gold" label="Add" busy={add.busy} disabled={!who || !care || text.trim().length < 3} onPress={async () => { if (await add.run({ camperId: who, text, care, tellFamily: tell, rid, doneAt: new Date().toISOString() })) onClose(); }} />
+      <Check on={told} onChange={setTold}>The family has been told</Check>
+      <Txt kind="small" soft>This only records it. The app sends the family nothing, so call them first.</Txt>
+      <Btn wide tone="gold" label="Add" busy={add.busy} disabled={!who || !care || text.trim().length < 3} onPress={async () => { if (await add.run({ camperId: who, text, care, familyTold: told, rid, doneAt: new Date().toISOString() })) onClose(); }} />
     </Sheet>
   );
 }
 
 function Count({ camper, onClose }: { camper: { camperId: string; camper: string }; onClose: () => void }) {
-  return <Sheet open title={`Count for ${camper.camper}`} onClose={onClose}><CountMedicines camperId={camper.camperId} name={camper.camper} onDone={onClose} /></Sheet>;
+  return <Sheet open title={`Count for ${camper.camper}`} onClose={onClose}><CountMedicines camperId={camper.camperId} onDone={onClose} /></Sheet>;
 }

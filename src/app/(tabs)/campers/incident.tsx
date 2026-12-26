@@ -3,14 +3,13 @@ import { View } from "react-native";
 import { incidentKinds } from "@/contract/camp";
 import { newRid, useDo } from "@/data/app";
 import { PickCamper } from "@/features/pick-camper";
-import { StepIn } from "@/features/step-in";
-import { StepUp } from "@/features/step-up";
+import { CampJob } from "@/features/camp-job";
 import { Btn, Card, Chips, Field, Txt } from "@/ui/kit";
 import { useGoBack } from "@/ui/go-back";
 import { Screen } from "@/ui/shell";
 
-const words = { injury: "Injury", illness: "Illness", behavior: "Behavior", safety: "Safety", property: "Property", other: "Something else" } as const;
-export default function IncidentPage() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Camper lists need a second step."><Inside /></StepUp></StepIn>; }
+const words = { injury: "Injury", illness: "Illness", behavior: "Behavior", safety: "Safety" } as const;
+export default function IncidentPage() { return <CampJob page="incident"><Inside /></CampJob>; }
 
 function Inside() {
   const goBack = useGoBack();

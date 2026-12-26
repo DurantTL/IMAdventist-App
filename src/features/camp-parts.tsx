@@ -12,14 +12,17 @@ import { count } from "@/ui/when";
 export function useCampers() {
   const list = useRead("camp", "campers", {}, { every: 20_000 });
   const ins = useWaiting("checkIn").filter((w) => !w.refused).map((w) => w.input.camperId), outs = useWaiting("checkOut").filter((w) => !w.refused).map((w) => w.input.camperId);
-  const counted = useWaiting("countMedicines"), added = useWaiting("addMedicine"), returned = useWaiting("returnMedicines");
+  // A refused count does not count: camp has a newer one, or still needs one.
+  const counted = useWaiting("countMedicines").filter((w) => !w.refused), added = useWaiting("addMedicine"), returned = useWaiting("returnMedicines");
   const medicines = (k: Camper) => {
     if (!k.medicines) return null;
     const count = counted.find((w) => w.input.camperId === k.id), brought = count ? Object.values(count.input.counts as Record<string, number>).filter((n) => n > 0).length : 0;
     const back = returned.filter((w) => w.input.camperId === k.id).reduce((n, w) => n + (w.input.medicineIds as string[]).length, 0);
     return { toCount: count ? 0 : k.medicines.toCount, toReturn: Math.max(0, k.medicines.toReturn + brought + added.filter((w) => w.input.camperId === k.id).length - back) };
   };
-  const campers = list.data?.campers.map((k): Camper & { waiting: boolean } => ({ ...k, medicines: medicines(k), waiting: ins.includes(k.id) || outs.includes(k.id), status: outs.includes(k.id) ? "home" : k.status === "coming" && ins.includes(k.id) ? "here" : k.status }));
+  // A medicine added before check-in changes the form, so the parent signs it again.
+  const again = (k: Camper) => (k.status === "coming" && added.some((w) => w.input.camperId === k.id) && !k.missing.some((m) => m.key === "signature" || m.key === "form") ? [{ key: "signature" as const, title: "Parent signature on the health form" }, ...k.missing] : k.missing);
+  const campers = list.data?.campers.map((k): Camper & { waiting: boolean } => ({ ...k, medicines: medicines(k), missing: again(k), waiting: ins.includes(k.id) || outs.includes(k.id), status: outs.includes(k.id) ? "home" : k.status === "coming" && ins.includes(k.id) ? "here" : k.status }));
   return { ...list, campers };
 }
 
@@ -66,8 +69,14 @@ export function DayPlan() {
   return <Card title="Today at camp">{plan.map((x) => <View key={x.id} accessible accessibilityLabel={`${x.time}, ${x.title}${x.now ? ", now" : ""}`} style={[s.line, { gap: 13, minHeight: 40 }, x.now && { backgroundColor: c.goldSoft, borderRadius: 14, marginHorizontal: -8, paddingHorizontal: 8 }]}><View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: x.now ? c.gold : c.edge }} /><Txt kind="label" color={c.dark ? c.greenText : c.green} style={{ width: 74 }}>{x.time}</Txt><Txt bold={x.now} style={s.flex}>{x.title}</Txt></View>)}</Card>;
 }
 
+/** The family answered, and the answer was that there is nothing. */
+export const saysNone = (text: string) => /^none\.?$/i.test(text.trim());
+/** Puts the camper's name in words a family agrees to. */
+export const named = (text: string, name: string) => text.replaceAll("{camper}", name);
+
 export const Care = ({ care }: { care: Camper["care"] }) => {
   if (!care) return null;
-  const rows = ([["Allergies", care.allergies, "alert"], ["Food needs", care.food, "doc"], ["Limits", care.limits, "shield"]] as const).filter(([, v]) => v);
-  return rows.length ? <View>{rows.map(([t, v, icon], i) => <Row key={t} first={i === 0} icon={icon} title={v!} detail={t} />)}</View> : <Txt soft>No allergies, food needs or limits listed.</Txt>;
+  // An empty answer means nobody answered, so it always shows. Only a real "None" is left out.
+  const rows = ([["Allergies", care.allergies, "alert"], ["Food needs", care.food, "doc"], ["Limits", care.limits, "shield"]] as const).filter(([, v]) => v !== null && !saysNone(v));
+  return rows.length ? <View>{rows.map(([t, v, icon], i) => <Row key={t} first={i === 0} icon={icon} title={v || "Not answered"} detail={t} />)}</View> : <Txt soft>{care.limits === null ? "No allergies or food needs." : "No allergies, food needs or limits."}</Txt>;
 };

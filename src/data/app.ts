@@ -154,14 +154,14 @@ export const newRid = () => Crypto.randomUUID();
  * Runs one thing a person asked for. Work that may wait goes to the outbox when there is no signal,
  * and `null` comes back so the screen can say it is waiting rather than done.
  */
-export function useDo<S extends SystemName, K extends keyof Contracts[S] & string>(system: S, name: K, options: { label?: string; done?: string | null } = {}) {
+export function useDo<S extends SystemName, K extends keyof Contracts[S] & string>(system: S, name: K, options: { label?: string | ((input: In<Contracts[S], K>) => string); done?: string | null } = {}) {
   const op = opOf(system, name);
   const m = useMutation({
     mutationFn: async (input: In<Contracts[S], K>): Promise<Out<Contracts[S], K> | null> => {
       // Whoever pressed the button, even if someone else signs in before this finishes.
       const person = who();
       const wait = () => {
-        outbox.add({ id: (input as { rid: string }).rid, person: person!, system, name, input: input as Record<string, unknown>, label: options.label ?? "Your change", health: staysOff(op, input) });
+        outbox.add({ id: (input as { rid: string }).rid, person: person!, system, name, input: input as Record<string, unknown>, label: (typeof options.label === "function" ? options.label(input) : options.label) ?? "Your change", health: staysOff(op, input) });
         return null;
       };
       // Earlier work goes first, so nothing arrives out of order.
@@ -198,9 +198,9 @@ export async function start() {
     const [e, c] = await Promise.all([keep.read<{ v: number; db: EventsDb }>("practice-events"), keep.read<{ v: number; day: string; db: CampDb }>("practice-camp")]);
     if (e?.v === 5) practice.events.load(e.db);
     // Practice camp is always on arrival day, so yesterday's copy is dropped.
-    if (c?.v === 3 && c.day === new Date().toDateString()) practice.camp.load(c.db);
+    if (c?.v === 4 && c.day === new Date().toDateString()) practice.camp.load(c.db);
     practice.events.onChange((db) => { void keep.write("practice-events", { v: 5, db }); });
-    practice.camp.onChange((db) => { void keep.write("practice-camp", { v: 3, day: new Date().toDateString(), db }); });
+    practice.camp.onChange((db) => { void keep.write("practice-camp", { v: 4, day: new Date().toDateString(), db }); });
   }
   outbox.load(JSON.parse(await sealed.getItem("waiting") ?? "[]") as Waiting[]);
   await openSaved();
