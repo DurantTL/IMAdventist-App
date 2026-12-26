@@ -10,6 +10,15 @@ import { Btn, Check, Chips, Counter, Field, Loaded, Row, Txt, s } from "@/ui/kit
 
 const now = () => new Date().toISOString();
 
+/** This camper's medicines, with counts and additions that are still waiting to send. */
+function useMedicines(camperId: string) {
+  const list = useRead("camp", "arrival", { camperId });
+  const mine = <T,>(all: { refused?: string | null; input: { camperId?: string } }[]) => all.filter((w) => !w.refused && w.input.camperId === camperId).map((w) => w.input as T);
+  const counts = mine<{ counts: Record<string, number> }>(useWaiting("countMedicines")).at(-1)?.counts ?? {};
+  const added = mine<{ name: string; dose: string; time: string; brought: number }>(useWaiting("addMedicine"));
+  return { added, list: { ...list, data: list.data?.medicines.map((m) => (counts[m.id] === undefined ? m : { ...m, counted: true, brought: counts[m.id]! })) } };
+}
+
 export function CountMedicines({ camperId, onDone }: { camperId: string; onDone?: () => void }) {
   const list = useRead("camp", "arrival", { camperId });
   const save = useDo("camp", "countMedicines", { label: "Medicine count", done: "Counted." });
@@ -32,10 +41,9 @@ export function CountMedicines({ camperId, onDone }: { camperId: string; onDone?
 
 /** What has been counted in for this camper, with any medicine added here that is still waiting to send. */
 export function CountedMedicines({ camperId }: { camperId: string }) {
-  const list = useRead("camp", "arrival", { camperId });
-  const added = useWaiting("addMedicine").filter((w) => !w.refused && w.input.camperId === camperId).map((w) => w.input as { name: string; dose: string; time: string; brought: number });
+  const { list, added } = useMedicines(camperId);
   return (
-    <Loaded from={list}>{({ medicines }) => {
+    <Loaded from={list}>{(medicines) => {
       const all = [...medicines, ...added];
       return all.length ? <View>{all.map((m, i) => <Row key={i} first={i === 0} icon="med" title={m.name} detail={`${m.dose} · ${m.time} · ${m.brought ? `${m.brought} brought` : "Not brought"}`} />)}</View> : <Txt soft>None on the form.</Txt>;
     }}</Loaded>
@@ -61,15 +69,16 @@ export function AddMedicine({ camperId }: { camperId: string }) {
 }
 
 export function ReturnMedicines({ camperId }: { camperId: string }) {
-  const list = useRead("camp", "arrival", { camperId });
+  const { list, added } = useMedicines(camperId);
   const save = useDo("camp", "returnMedicines", { label: "Medicines returned", done: "Returned." });
   const [back, setBack] = useState<string[]>([]), [rid] = useState(newRid);
   return (
-    <Loaded from={list}>{({ medicines }) => {
+    <Loaded from={list}>{(medicines) => {
       const held = medicines.filter((m) => m.brought > 0 && !m.returned);
       return (
         <View style={{ gap: 10 }}>
           {held.map((m) => <Check key={m.id} on={back.includes(m.id)} onChange={(v) => setBack(v ? [...back, m.id] : back.filter((x) => x !== m.id))}>{`${m.name}, ${m.brought} brought`}</Check>)}
+          {added.some((m) => m.brought) ? <Txt soft>One added here is still waiting to send. You can return it after that.</Txt> : null}
           <Btn tone="gold" label="Save as returned" busy={save.busy} disabled={!held.length || held.some((m) => !back.includes(m.id))} onPress={() => save.run({ camperId, medicineIds: held.map((m) => m.id), rid, doneAt: now() })} />
         </View>
       );

@@ -3,7 +3,7 @@ import { config } from "@/config";
 import { ScrollView, View } from "react-native";
 import { useRead } from "@/data/app";
 import { groupOpen, linkOpen } from "@/data/areas";
-import { looksAfterClubs, usePerson } from "@/data/person";
+import { looksAfterClubs, campCan, usePerson } from "@/data/person";
 import { steppedUp } from "@/data/session";
 import type { Todo } from "@/contract/events";
 import { useClubView } from "@/features/club-view";
@@ -118,7 +118,7 @@ function Shortcuts() {
   const unread = groups.data?.groups.reduce((n, g) => n + (g.muted ? 0 : g.unread), 0);
   const items = [
     ...(p.atCamp ? [{ icon: "alert", label: "Incident", onPress: () => router.navigate("/campers/incident") }] : groupOpen("events") ? [{ icon: "pass", label: "Passes", onPress: () => router.navigate("/events/passes") }] : []),
-    ...((p.atCamp && (p.campRole === "director" || p.campRole === "nurse" || p.campRole === "office")) || p.campFamily ? [{ icon: "mail", label: "Camp mail", onPress: () => router.navigate("/camp/messages") }] : []),
+    ...((p.atCamp && campCan("families", { role: p.campRole, healthOff: p.healthOff })) || p.campFamily ? [{ icon: "mail", label: "Camp mail", onPress: () => router.navigate("/camp/messages") }] : []),
     ...(p.campFamily ? [{ icon: "photo", label: "Photos", onPress: () => router.navigate("/camp/photos") }] : []),
     ...(groupOpen("community") ? [{ icon: "chat", label: "Chats", badge: unread, onPress: () => router.navigate("/community?show=chats") }] : []),
     ...p.tabs.more.slice(0, 1).map((t) => ({ icon: t.icon, label: t.label, onPress: () => router.navigate(t.href as "/") })),

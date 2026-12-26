@@ -1,22 +1,15 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { newRid, useDo } from "@/data/app";
-import { usePerson } from "@/data/person";
-import { notesFrom } from "@/features/camp-parts";
 import { PickCamper } from "@/features/pick-camper";
-import { StepIn } from "@/features/step-in";
-import { StepUp } from "@/features/step-up";
-import { Btn, Card, Empty, Field, Txt } from "@/ui/kit";
+import { CampJob } from "@/features/camp-job";
+import { Btn, Card, Field, Txt } from "@/ui/kit";
 import { useGoBack } from "@/ui/go-back";
 import { Screen } from "@/ui/shell";
 
-export default function NotePage() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Camper lists need a second step."><Inside /></StepUp></StepIn>; }
+export default function NotePage() { return <CampJob page="note"><Inside /></CampJob>; }
 
 function Inside() {
-  return notesFrom(usePerson().campRole) ? <Write /> : <Screen title="Behavior note"><Card><Empty icon="doc">Your camp job can’t write behavior notes.</Empty></Card></Screen>;
-}
-
-function Write() {
   const goBack = useGoBack();
   const send = useDo("camp", "behaviorNote", { label: "Behavior note", done: "Sent." });
   const [who, setWho] = useState(""), [text, setText] = useState(""), [rid] = useState(newRid);

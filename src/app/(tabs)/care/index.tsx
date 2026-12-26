@@ -5,13 +5,12 @@ import { newRid, useDo, useRead, useWaiting } from "@/data/app";
 import { saysNone } from "@/features/camp-parts";
 import { CountMedicines } from "@/features/medicines";
 import { PickCamper } from "@/features/pick-camper";
-import { StepIn } from "@/features/step-in";
-import { StepUp } from "@/features/step-up";
+import { CampJob } from "@/features/camp-job";
 import { Avatar, Btn, Card, Check, Chips, Cols, Empty, Field, Loaded, Meter, Pill, Row, Txt, s } from "@/ui/kit";
 import { Screen, Sheet } from "@/ui/shell";
 import { useLook } from "@/ui/theme";
 
-export default function CarePage() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Health information needs a second step."><Inside /></StepUp></StepIn>; }
+export default function CarePage() { return <CampJob page="care" why="Health information needs a second step."><Inside /></CampJob>; }
 
 function Inside() {
   const router = useRouter();

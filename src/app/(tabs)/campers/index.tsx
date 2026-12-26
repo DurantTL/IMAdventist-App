@@ -1,20 +1,19 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { usePerson } from "@/data/person";
-import { Care, notesFrom, useCampers } from "@/features/camp-parts";
-import { StepIn } from "@/features/step-in";
-import { StepUp } from "@/features/step-up";
+import { campCan, usePerson } from "@/data/person";
+import { Care, useCampers } from "@/features/camp-parts";
+import { CampJob } from "@/features/camp-job";
 import { Avatar, Btn, Card, Chips, Empty, Grid, Loaded, Pill, Search, Txt, s } from "@/ui/kit";
 import { Screen } from "@/ui/shell";
 
-export default function CampersPage() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Camper lists need a second step."><Inside /></StepUp></StepIn>; }
+export default function CampersPage() { return <CampJob page="campers"><Inside /></CampJob>; }
 function Inside() {
   const router = useRouter();
   const { campers, ...list } = useCampers();
   const { campRole, healthOff } = usePerson();
-  const forms = !healthOff && (campRole === "nurse" || campRole === "director");
-  const notes = notesFrom(campRole);
+  const job = { role: campRole, healthOff }, forms = campCan("care", job);
+  const notes = campCan("note", job);
   const [q, setQ] = useState(""), [cabin, setCabin] = useState("all");
   const cabins = [...new Set(campers?.map((k) => k.cabin))].sort();
   return (

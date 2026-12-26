@@ -4,18 +4,17 @@ import type { ThreadDesk } from "@/contract/camp";
 import { newRid, useDo } from "@/data/app";
 import { usePerson } from "@/data/person";
 import { PickCamper } from "@/features/pick-camper";
-import { StepIn } from "@/features/step-in";
-import { StepUp } from "@/features/step-up";
-import { Btn, Card, Empty, Field, Txt } from "@/ui/kit";
+import { CampJob } from "@/features/camp-job";
+import { Btn, Card, Field, Txt } from "@/ui/kit";
 import { useGoBack } from "@/ui/go-back";
 import { Screen } from "@/ui/shell";
 
-export default function WritePage() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Camper lists need a second step."><Inside /></StepUp></StepIn>; }
+export default function WritePage() { return <CampJob page="families"><Inside /></CampJob>; }
 
 function Inside() {
   const { campRole } = usePerson();
-  const desk: ThreadDesk | null = campRole === "office" || campRole === "nurse" || campRole === "director" ? campRole : null;
-  return <Screen title="Write to a family" detail="The family can answer in the app.">{desk ? <Write to={desk} /> : <Card><Empty icon="mail">Your camp job can’t write to families here.</Empty></Card>}</Screen>;
+  // Only the jobs that answer families open this page.
+  return <Screen title="Write to a family" detail="The family can answer in the app.">{campRole ? <Write to={campRole as ThreadDesk} /> : null}</Screen>;
 }
 
 function Write({ to }: { to: ThreadDesk }) {

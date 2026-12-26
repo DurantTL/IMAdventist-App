@@ -4,6 +4,7 @@ import { View } from "react-native";
 import type { Thread, ThreadDesk } from "@/contract/camp";
 import { newRid, useDo, useRead, useWaiting } from "@/data/app";
 import { usePerson } from "@/data/person";
+import { ForJob } from "@/features/camp-job";
 import { StepIn } from "@/features/step-in";
 import { Avatar, Btn, Card, Chips, Cols, Empty, Field, Grid, Loaded, Pill, Txt, s } from "@/ui/kit";
 import { Screen } from "@/ui/shell";
@@ -17,11 +18,11 @@ export default function Messages() {
   const threads = useRead("camp", "threads", {}, { every: 20_000 });
   const list = <Loaded from={threads}>{({ threads: all }) => all.length ? <Grid min={330}>{all.map((t) => <One key={t.id} t={t} staff={!campFamily} />)}</Grid> : <Card><Empty icon="mail">No messages yet.</Empty></Card>}</Loaded>;
   return (
-    <StepIn why="Sign in to message camp.">
+    <StepIn why="Sign in to message camp."><ForJob page="families" families>
       <Screen title="Messages with camp" detail={campFamily ? "Camp answers during the day. For something urgent, call." : "Families are waiting on the ones that need an answer."}>
         {campFamily ? <Cols even><New child={child ?? null} />{list}</Cols> : <><Btn icon="mail" label="Write to a family" onPress={() => router.push("/campers/message")} />{list}</>}
       </Screen>
-    </StepIn>
+    </ForJob></StepIn>
   );
 }
 function One({ t, staff }: { t: Thread; staff: boolean }) {

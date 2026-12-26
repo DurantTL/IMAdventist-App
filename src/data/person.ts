@@ -1,5 +1,5 @@
 import { config, type Area } from "@/config";
-import type { CampRole } from "@/contract/camp";
+import { campRoles, type CampRole } from "@/contract/camp";
 import type { EventRole } from "@/contract/events";
 import { useRead } from "./app";
 import { useAreas } from "./areas";
@@ -16,6 +16,14 @@ const all: Record<TabId, Tab> = {
 
 export const looksAfterClubs = (roles: EventRole[]) => roles.some((r) => r === "areaCoordinator" || r === "youthAdmin" || r === "clubsAdmin");
 
+const jobs = {
+  arrive: ["director", "nurse", "office"], care: ["director", "nurse"], campers: campRoles, incident: campRoles,
+  note: ["director", "nurse", "counselor"], families: ["director", "nurse", "office"],
+} satisfies Record<string, readonly CampRole[]>;
+export type CampPage = keyof typeof jobs;
+/** Which camp job opens which page. Camp checks again for itself. */
+export const campCan = (page: CampPage, { role, healthOff }: { role: CampRole | null; healthOff: boolean }) => !!role && (jobs[page] as readonly CampRole[]).includes(role) && !(page === "care" && healthOff);
+
 /** Which side of the switch a page group belongs to. The rest belong to both. */
 export const sideOf = (id: string): Side | null => (["arrive", "care", "campers"].includes(id) ? "camp" : ["clubs", "club", "office", "classes"].includes(id) ? "clubs" : null);
 
@@ -28,22 +36,22 @@ export const sideOf = (id: string): Side | null => (["arrive", "care", "campers"
  */
 export function tabsFor(roles: EventRole[], campRole: CampRole | null, campFamily: boolean, visitor: boolean, open: ReadonlySet<Area> = config.areas, side: Side = "clubs", healthOff = false): { main: Tab[]; more: Tab[]; both: boolean; atCamp: boolean } {
   const has = (r: EventRole) => roles.includes(r);
-  const desk = campRole === "director" || campRole === "nurse" || campRole === "office";
+  const camp = (page: CampPage) => open.has("campStaff") && campCan(page, { role: campRole, healthOff });
   const leads = looksAfterClubs(roles);
   const work: (TabId | false)[] = [
-    !!campRole && open.has("campStaff") && desk && "arrive", !!campRole && open.has("campStaff") && !healthOff && (campRole === "director" || campRole === "nurse") && "care", !!campRole && open.has("campStaff") && "campers",
+    camp("arrive") && "arrive", camp("care") && "care", camp("campers") && "campers",
     leads && open.has("clubs") && "clubs", (has("staff") || has("youthAdmin") || has("clubsAdmin")) && open.has("office") && "office", has("director") && open.has("club") && "club", (has("teacher") || has("teen")) && open.has("classes") && "classes",
     (visitor || campFamily || has("parent")) && open.has("camp") && "camp", (has("parent") || has("teen")) && open.has("family") && "family",
   ];
   const found = work.filter((x): x is TabId => !!x);
   const both = found.includes("campers") && (found.includes("clubs") || found.includes("club"));
-  const jobs = both ? found.filter((x) => sideOf(x) !== (side === "camp" ? "clubs" : "camp")) : found;
+  const tools = both ? found.filter((x) => sideOf(x) !== (side === "camp" ? "clubs" : "camp")) : found;
   const atCamp = found.includes("campers") && (!both || side === "camp");
   const community = !visitor && open.has("community");
   // Camp staff at work need two tools in reach, so Events moves to the menu for them.
-  const main: TabId[] = atCamp ? ["index", ...jobs.filter((j) => ["arrive", "care", "campers"].includes(j)).slice(0, 2), ...(community ? ["community" as const] : []), "me"]
-    : ["index", ...(open.has("events") ? ["events" as const] : []), ...(community ? ["community" as const] : []), ...jobs.slice(0, 1), "me"];
-  const more = [...jobs, ...(open.has("events") ? ["events" as const] : []), ...(!campRole && !visitor && open.has("camp") ? ["camp" as const] : [])].filter((x, i, l) => !main.includes(x) && l.indexOf(x) === i);
+  const main: TabId[] = atCamp ? ["index", ...tools.filter((j) => ["arrive", "care", "campers"].includes(j)).slice(0, 2), ...(community ? ["community" as const] : []), "me"]
+    : ["index", ...(open.has("events") ? ["events" as const] : []), ...(community ? ["community" as const] : []), ...tools.slice(0, 1), "me"];
+  const more = [...tools, ...(open.has("events") ? ["events" as const] : []), ...(!campRole && !visitor && open.has("camp") ? ["camp" as const] : [])].filter((x, i, l) => !main.includes(x) && l.indexOf(x) === i);
   const name = (id: TabId): Tab => (id === "index" && atCamp ? { ...all.index, label: "Today" } : id === "family" && !has("parent") ? { ...all.family, label: "My Progress", icon: "star" } : all[id]);
   return { main: main.map(name), more: more.map(name), both, atCamp };
 }

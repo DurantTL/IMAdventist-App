@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { screeningQuestions, type Camper } from "@/contract/camp";
 import { newRid, say, useDo, useRead } from "@/data/app";
-import { usePerson } from "@/data/person";
+import { campCan, usePerson } from "@/data/person";
 import { Care, named, useCampers } from "@/features/camp-parts";
 import { AddMedicine, CountedMedicines, CountMedicines, ReturnMedicines } from "@/features/medicines";
 import { Avatar, Btn, Card, Check, Chips, Empty, Field, Loaded, Pill, Row, Txt, s } from "@/ui/kit";
@@ -13,7 +13,7 @@ import { useLook } from "@/ui/theme";
 export function CheckPanel({ camperId, onDone }: { camperId: string; onDone: () => void }) {
   const { campers, ...list } = useCampers();
   const { campRole } = usePerson();
-  const nurse = campRole === "nurse" || campRole === "director";
+  const nurse = campCan("care", { role: campRole, healthOff: false });
   const undo = useDo("camp", "undoArrival", { done: "Undone." });
   return (
     <Loaded from={{ ...list, data: campers }}>{(all) => {

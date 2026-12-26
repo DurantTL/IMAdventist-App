@@ -3,8 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { healthFields, type HealthField } from "@/contract/camp";
 import { useDo, useRead } from "@/data/app";
-import { StepIn } from "@/features/step-in";
-import { StepUp } from "@/features/step-up";
+import { CampJob } from "@/features/camp-job";
 import { Btn, Card, Cols, Field, Loaded, Row, Txt } from "@/ui/kit";
 import { Screen, Sheet } from "@/ui/shell";
 
@@ -14,7 +13,7 @@ const words: Answers = { allergies: "Allergies", food: "Food needs", limits: "Li
 const said = (answer: string) => answer || "Not answered";
 export default function FormPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Health information needs a second step."><Inside key={id} id={id} /></StepUp></StepIn>;
+  return <CampJob page="care" why="Health information needs a second step."><Inside key={id} id={id} /></CampJob>;
 }
 
 function Inside({ id }: { id: string }) {

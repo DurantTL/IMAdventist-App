@@ -134,9 +134,26 @@ const jobs = {
     // The waiting list never says whose medicine it is.
     await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back"); await t.menu("Arrive"); await add("Second tablet");
     await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.sees("Added medicine"); assert.equal(await t.seen(t.p.getByText(/Emerson|Second tablet/)).count(), 0, "no name in the waiting list"); await t.tap("Signal is back"); await t.sees("Everything has been sent.");
-    // The camp office can't write behavior notes, so the page stays closed even by its address.
-    await t.tap("Back"); await t.signIn("Kim"); await t.menu("Campers"); await t.confirm(); await t.sees("You see what your camp job needs."); await t.p.evaluate(() => { history.pushState(null, "", "/campers/note"); dispatchEvent(new PopStateEvent("popstate")); });
-    await t.sees("Your camp job can’t write behavior notes."); await t.done();
+    await t.done();
+  },
+  async countWaiting() {
+    const t = await person("tablet"); await t.signIn("Noel"); await t.menu("Arrive"); await t.confirm(); await t.tap(/^Riley R/); await t.sees(/^Count what was brought/);
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back"); await t.menu("Arrive"); while (await t.seen(t.p.getByRole("button", { name: "Count", exact: true })).count()) await t.tap("Count");
+    await t.tap("Save count"); await t.sees(/ · 1 brought$/); assert.equal(await t.seen(t.p.getByText(/Not brought/)).count(), 0, "a count that waits to send shows"); await t.look("count-waiting"); await t.done();
+  },
+  async campPagesByAddress() {
+    const pages = ["/arrive", "/arrive/riley", "/care", "/care/sky", "/campers", "/campers/incident", "/campers/note", "/campers/message", "/camp/messages"];
+    const opens = { Pat: ["/campers", "/campers/incident", "/campers/note"], Kim: ["/arrive", "/arrive/riley", "/campers", "/campers/incident", "/campers/message", "/camp/messages"], Noel: pages, Morgan: ["/camp/messages"], Taylor: [] };
+    await Promise.all(Object.entries(opens).map(async ([name, open]) => {
+      const t = await person("tablet"); await t.signIn(name);
+      for (const page of pages) {
+        await t.p.evaluate((to) => { history.pushState(null, "", to); dispatchEvent(new PopStateEvent("popstate")); }, page); await t.p.waitForTimeout(700);
+        const ask = t.seen(t.p.getByRole("button", { name: "Confirm it’s me" })); if (await ask.count()) { await ask.click(); await t.p.waitForTimeout(500); }
+        assert.equal(new URL(t.p.url()).pathname, page, `${name} is on ${page}`);
+        const closed = await t.seen(t.p.getByText(/^This page isn’t part of your camp job/)).count() > 0; assert.equal(!closed, open.includes(page), `${name} at ${page}`);
+      }
+      await t.done();
+    }));
   },
   async formKeptBehindSecondStep() {
     const t = await person("tabletWide"); await t.signIn("Kim"); await t.menu("Arrive"); await t.confirm();

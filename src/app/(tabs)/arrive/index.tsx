@@ -4,15 +4,14 @@ import { ScrollView, View } from "react-native";
 import type { Camper } from "@/contract/camp";
 import { CheckPanel } from "@/features/check-panel";
 import { useCampers } from "@/features/camp-parts";
-import { StepIn } from "@/features/step-in";
-import { StepUp } from "@/features/step-up";
+import { CampJob } from "@/features/camp-job";
 import { Avatar, Badge, Card, Chips, Cols, Empty, Loaded, Meter, Pill, Row, Search, Txt } from "@/ui/kit";
 import { KeyScroll, Screen } from "@/ui/shell";
 import { useLayout, useLook } from "@/ui/theme";
 import { count } from "@/ui/when";
 
 type K = Camper & { waiting: boolean };
-export default function Arrive() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Camper lists need a second step."><Inside /></StepUp></StepIn>; }
+export default function Arrive() { return <CampJob page="arrive"><Inside /></CampJob>; }
 
 function Inside() {
   const router = useRouter();
