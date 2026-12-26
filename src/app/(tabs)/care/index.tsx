@@ -58,6 +58,8 @@ function Round() {
     await record.run({ doseId, day, seen: d.givenToday, status, rid: newRid(), doneAt: new Date().toISOString() });
     saving.current.delete(doseId);
   };
+  // An as-needed dose already given today always asks before one more. Camp has not set how long to wait between them.
+  const [again, setAgain] = useState<string | null>(null);
   const [which, setWhich] = useState<"due" | "all">("due");
   return (
     <Loaded from={round}>{({ doses: raw }) => {
@@ -77,7 +79,8 @@ function Round() {
           {times.map((t) => <Card key={t} title={t}>{shown.filter((d) => d.time === t).map((d, i) => (
             <View key={d.id} style={{ gap: 11, paddingTop: i ? 13 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
               <View style={[s.line, { alignItems: "flex-start", gap: 13 }]}><Avatar name={d.camper} size={62} /><View style={[s.flex, { gap: 3 }]}><Txt kind="h3">{d.camper}</Txt><Txt>{d.medicine} · {d.dose}</Txt><Txt kind="small" soft>{d.cabin}</Txt>{d.allergies ? <Pill tone="bad">{`Allergy: ${d.allergies}`}</Pill> : null}</View></View>
-              {d.asNeeded ? <View style={{ gap: 9 }}><Txt soft>{d.givenToday ? `Given ${d.givenToday === 1 ? "once" : `${d.givenToday} times`} today, last ${d.late ? "one waiting to send" : `at ${d.when}`}` : d.late ? "Undo is waiting to send" : "Not given today"}</Txt><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Record one given" onPress={() => dose(d, "given")} />{d.givenToday ? <Btn tone="link" label="Undo last" onPress={() => dose(d, "due")} /> : null}</View></View>
+              {d.asNeeded ? <View style={{ gap: 9 }}><Txt soft>{d.givenToday ? `Given ${d.givenToday === 1 ? "once" : `${d.givenToday} times`} today, last ${d.late ? "one waiting to send" : `at ${d.when}`}` : d.late ? "Undo is waiting to send" : "Not given today"}</Txt>{again === d.id && d.givenToday ? <><Txt bold>{d.late ? "One was given and is waiting to send." : `One was given at ${d.when}.`} Record one more?</Txt><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn label="No, go back" onPress={() => setAgain(null)} /><Btn tone="gold" label="Yes, one more was given" onPress={() => { setAgain(null); return dose(d, "given"); }} /></View></>
+                : <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Record one given" onPress={() => (d.givenToday ? setAgain(d.id) : dose(d, "given"))} />{d.givenToday ? <Btn tone="link" label="Undo last" onPress={() => dose(d, "due")} /> : null}</View>}</View>
                 : d.status === "due" ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Given" onPress={() => dose(d, "given")} /><Btn label="Refused" onPress={() => dose(d, "refused")} /><Btn label="Missed" onPress={() => dose(d, "missed")} /></View>
                 : <View style={s.between}><Pill tone={d.late ? "warn" : d.status === "given" ? "ok" : "bad"}>{`${words[d.status]} ${d.when}`}</Pill>{d.late ? null : <Btn small tone="link" label="Undo" onPress={() => dose(d, "due")} />}</View>}
             </View>
