@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { usePathname, useRouter, type Href } from "expo-router";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Animated, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queries, toast, useNoSignal, useRead, useStepWanted, useWaiting } from "@/data/app";
 import { useNotices } from "@/data/notices";
@@ -13,11 +13,19 @@ import { useWebPage } from "./web-page";
 import { sideOf, usePerson, type Tab } from "@/data/person";
 import { setPrefs, type Side } from "@/data/prefs";
 
+/** An app window on an iPad has round close and resize buttons in its top corner. This says how far to stay from them, down or across. */
+const onPad = Platform.OS === "ios" && Platform.isPad;
+function useCorner(way: "vertical" | "horizontal") {
+  const clear = useSafeAreaInsets({ cornerAdaptation: way }), plain = useSafeAreaInsets();
+  return onPad ? clear : plain;
+}
+
 /* ---------- the menu: along the bottom, down the side as icons, or a full side menu ---------- */
 export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) => void }) {
   const { c } = useLook();
   const { nav } = useLayout();
   const inset = useSafeAreaInsets();
+  const { top } = useCorner("vertical");
   const { tabs, both } = usePerson();
   // A link can open a page on the other side. The menu follows it there.
   useEffect(() => { const side = sideOf(current); if (both && side) setPrefs({ side }); }, [current, both]);
@@ -37,9 +45,9 @@ export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) =>
   };
   if (nav === "bar") return <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: c.card, paddingBottom: Math.max(inset.bottom, 6), paddingTop: 5, borderTopWidth: 1, borderTopColor: c.line }}>{tabs.main.map(item)}</View>;
   return (
-    <View accessibilityRole="tablist" style={{ width: (side ? 232 : 92) + inset.left, paddingLeft: inset.left + (side ? 12 : 6), paddingRight: side ? 12 : 6, paddingTop: inset.top, backgroundColor: c.card, borderRightWidth: 1, borderRightColor: c.line }}>
+    <View accessibilityRole="tablist" style={{ width: (side ? 232 : 92) + inset.left, paddingLeft: inset.left + (side ? 12 : 6), paddingRight: side ? 12 : 6, paddingTop: top, backgroundColor: c.card, borderRightWidth: 1, borderRightColor: c.line }}>
       {/* One dark strip behind the whole status bar. An iPad colors its clock and date together, so half white and half dark hides one of them. */}
-      <View style={{ position: "absolute", top: 0, left: 0, right: -1, height: inset.top, backgroundColor: c.bar }} />
+      <View style={{ position: "absolute", top: 0, left: 0, right: -1, height: top, backgroundColor: c.bar }} />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: side ? "flex-start" : "center", gap: 10, minHeight: 66, paddingLeft: side ? 6 : 0 }}><Logo />{side ? <Txt kind="h3" style={{ fontSize: 18 }}>IMAdventist</Txt> : null}</View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: side ? 3 : 5, paddingBottom: inset.bottom + 12, alignItems: side ? "stretch" : "center" }}>
         {tabs.main.map(item)}
@@ -83,6 +91,7 @@ function TopBar({ back, signingIn }: { back?: boolean; signingIn?: boolean }) {
   const { c } = useLook();
   const l = useLayout();
   const inset = useSafeAreaInsets();
+  const { left } = useCorner("horizontal");
   const router = useRouter();
   const path = usePathname();
   const session = useSession();
@@ -90,7 +99,7 @@ function TopBar({ back, signingIn }: { back?: boolean; signingIn?: boolean }) {
   const [, tab, ...inside] = path.split("/");
   const goBack = () => { if (router.canGoBack()) router.back(); else router.replace((inside.length ? `/${tab}` : "/") as Href); };
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: c.bar, paddingTop: inset.top + (l.short ? 4 : 9), paddingBottom: l.short ? 4 : 9, paddingLeft: 13 + (l.nav === "bar" ? inset.left : 0), paddingRight: 13 + inset.right }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: c.bar, paddingTop: inset.top + (l.short ? 4 : 9), paddingBottom: l.short ? 4 : 9, paddingLeft: 13 + (l.nav === "bar" ? left : 0), paddingRight: 13 + inset.right }}>
       {back || inside.length ? <RoundBtn icon="back" label="Back" color="#fff" bg="rgba(255,255,255,0.14)" onPress={goBack} /> : l.nav === "bar" ? <Logo /> : null}
       <View style={{ flex: 1 }} />
       {session ? (
@@ -150,7 +159,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     <Modal visible={open && !covered} transparent animationType={middle ? "fade" : "slide"} onRequestClose={onClose} supportedOrientations={["portrait", "landscape"]} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: middle ? "center" : "flex-end", alignItems: "center", backgroundColor: "rgba(0,20,33,0.55)" }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
-        <View accessibilityViewIsModal style={{ width: "100%", maxWidth: middle ? 540 : undefined, maxHeight: "88%", backgroundColor: c.bg, borderRadius: 28, ...(middle ? {} : { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }), overflow: "hidden" }}>
+        <View accessibilityViewIsModal style={{ width: "100%", maxWidth: middle ? 540 : undefined, maxHeight: "88%", backgroundColor: c.bg, borderRadius: 28, ...(c.dark ? { borderWidth: 1, borderColor: c.edge } : {}), ...(middle ? {} : { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }), overflow: "hidden" }}>
           <View style={[s.between, { paddingLeft: 20, paddingRight: 12, paddingTop: 14, paddingBottom: 6 }]}><Txt kind="h2" style={s.flex}>{title}</Txt><RoundBtn icon="close" label="Close" onPress={onClose} /></View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 6, gap: 14, paddingBottom: 18 + (middle ? 0 : inset.bottom) }}>{children}</ScrollView>
         </View>

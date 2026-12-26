@@ -55,7 +55,7 @@ export function Chat({ groupId, onLeft }: { groupId: string; onLeft: () => void 
         <View style={{ backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.line, paddingHorizontal: gutter, paddingVertical: 10, gap: 8 }}>
           {answer ? <View style={s.between}><Txt kind="small" soft lines={1} style={s.flex}>Answering {answer.author.name}: {answer.body}</Txt><RoundBtn icon="close" label="Stop answering" onPress={() => setAnswer(null)} /></View> : null}
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 9 }}>
-            <TextInput accessibilityLabel="Message" placeholder="Message" placeholderTextColor={c.soft} value={text} onChangeText={setText} multiline maxLength={2000} style={{ flex: 1, minHeight: 48, maxHeight: 140, borderRadius: 24, borderWidth: 1.5, borderColor: c.edge, paddingHorizontal: 17, paddingVertical: 11, fontFamily: font.regular, fontSize: 16 * scale, color: c.text, backgroundColor: c.bg }} />
+            <TextInput keyboardAppearance={c.dark ? "dark" : "light"} accessibilityLabel="Message" placeholder="Message" placeholderTextColor={c.soft} value={text} onChangeText={setText} multiline maxLength={2000} style={{ flex: 1, minHeight: 48, maxHeight: 140, borderRadius: 24, borderWidth: 1.5, borderColor: c.edge, paddingHorizontal: 17, paddingVertical: 11, fontFamily: font.regular, fontSize: 16 * scale, color: c.text, backgroundColor: c.bg }} />
             <RoundBtn icon="send" label="Send" color="#00283f" bg={c.gold} onPress={() => { void go(); }} />
           </View>
         </View>

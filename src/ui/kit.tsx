@@ -136,7 +136,7 @@ export function Field({ label, error, hint, area, ...input }: { label: string; e
     <View style={{ gap: 6 }}>
       <Txt kind="label">{label}</Txt>
       {hint ? <Txt kind="small" soft>{hint}</Txt> : null}
-      <TextInput accessibilityLabel={label} accessibilityHint={error ?? hint} multiline={area} placeholderTextColor={c.soft} maxFontSizeMultiplier={1.8} {...input} onFocus={(e) => { setOn(true); input.onFocus?.(e); }} onBlur={(e) => { setOn(false); input.onBlur?.(e); }}
+      <TextInput keyboardAppearance={c.dark ? "dark" : "light"} accessibilityLabel={label} accessibilityHint={error ?? hint} multiline={area} placeholderTextColor={c.soft} maxFontSizeMultiplier={1.8} {...input} onFocus={(e) => { setOn(true); input.onFocus?.(e); }} onBlur={(e) => { setOn(false); input.onBlur?.(e); }}
         style={[{ minHeight: area ? 96 : 50, borderWidth: on ? 2 : 1.5, borderColor: error ? c.red : on ? c.green : c.edge, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 11, fontFamily: font.regular, fontSize: 16 * scale, color: c.text, backgroundColor: c.card, textAlignVertical: area ? "top" : "center" }, input.style]} />
       {error ? <View accessibilityLiveRegion="polite"><Txt kind="small" color={c.dark ? c.redText : c.red} bold>{error}</Txt></View> : null}
     </View>
@@ -144,7 +144,7 @@ export function Field({ label, error, hint, area, ...input }: { label: string; e
 }
 export function Search({ value, onChange, label }: { value: string; onChange: (t: string) => void; label: string }) {
   const { c, scale } = useLook();
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, borderRadius: 999, borderWidth: 1.5, borderColor: c.edge, backgroundColor: c.card, paddingHorizontal: 16 }}><Icon name="find" size={21} color={c.soft} /><TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor={c.soft} value={value} onChangeText={onChange} autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" style={{ flex: 1, minHeight: 46, fontFamily: font.regular, fontSize: 16 * scale, color: c.text, outlineWidth: 0 }} /></View>;
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, borderRadius: 999, borderWidth: 1.5, borderColor: c.edge, backgroundColor: c.card, paddingHorizontal: 16 }}><Icon name="find" size={21} color={c.soft} /><TextInput keyboardAppearance={c.dark ? "dark" : "light"} accessibilityLabel={label} placeholder={label} placeholderTextColor={c.soft} value={value} onChangeText={onChange} autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" style={{ flex: 1, minHeight: 46, fontFamily: font.regular, fontSize: 16 * scale, color: c.text, outlineWidth: 0 }} /></View>;
 }
 
 /* ---------- pictures ---------- */
