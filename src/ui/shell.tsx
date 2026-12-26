@@ -146,7 +146,7 @@ function TopBar({ back, signingIn }: { back?: boolean; signingIn?: boolean }) {
       <View style={{ flex: 1 }} />
       {session ? (
         <>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${session.name}. Open my page`} onPress={() => router.navigate("/me")} style={{ flexDirection: "row", alignItems: "center", gap: 9, minHeight: 46, maxWidth: 230, paddingLeft: 5, paddingRight: 14, borderRadius: 999, borderWidth: 1.5, borderColor: c.gold, backgroundColor: "rgba(255,255,255,0.1)" }}><Avatar name={session.name} size={34} /><Txt kind="label" color="#fff" lines={1} style={{ flexShrink: 1 }}>{session.name}</Txt></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${session.name}. Open my page`} onPress={() => router.navigate("/me")} style={{ flexDirection: "row", alignItems: "center", gap: 9, minHeight: 46, flexShrink: 1, maxWidth: 230, paddingLeft: 5, paddingRight: 14, borderRadius: 999, borderWidth: 1.5, borderColor: c.gold, backgroundColor: "rgba(255,255,255,0.1)" }}><Avatar name={session.name} size={34} /><Txt kind="label" color="#fff" lines={1} style={{ flexShrink: 1 }}>{session.name}</Txt></Pressable>
           <RoundBtn icon="bell" label="Alerts" badge={n} color="#fff" bg="rgba(255,255,255,0.14)" onPress={() => router.push("/notices")} />
         </>
       ) : signingIn ? <View style={{ minHeight: 46 }} /> : <Pressable accessibilityRole="button" onPress={() => router.push("/sign-in")} style={{ minHeight: 46, justifyContent: "center", paddingHorizontal: 20, borderRadius: 999, backgroundColor: c.gold }}><Txt kind="label" color={c.onGold}>Sign in</Txt></Pressable>}
