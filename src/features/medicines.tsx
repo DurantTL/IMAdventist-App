@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { newRid, useDo, useRead } from "@/data/app";
-import { Btn, Check, Chips, Counter, Field, Loaded, Txt, s } from "@/ui/kit";
+import { newRid, useDo, useRead, useWaiting } from "@/data/app";
+import { Btn, Check, Chips, Counter, Field, Loaded, Row, Txt, s } from "@/ui/kit";
 
-/** Counting medicines in and handing them back. The desk and the Health page both use these. Nurse and camp director only. */
+/**
+ * Counting medicines in and handing them back. The desk and the Health page both use these. Nurse and camp director only.
+ * The labels show in the waiting list, so they never say whose medicine it is.
+ */
 
 const now = () => new Date().toISOString();
 
-export function CountMedicines({ camperId, name, onDone }: { camperId: string; name: string; onDone?: () => void }) {
+export function CountMedicines({ camperId, onDone }: { camperId: string; onDone?: () => void }) {
   const list = useRead("camp", "arrival", { camperId });
-  const save = useDo("camp", "countMedicines", { label: `Medicine count, ${name}`, done: "Counted." });
+  const save = useDo("camp", "countMedicines", { label: "Medicine count", done: "Counted." });
   const [counts, setCounts] = useState<Record<string, number>>({}), [rid] = useState(newRid);
   return (
     <Loaded from={list}>{({ medicines, countsSaved }) => {
@@ -27,10 +30,22 @@ export function CountMedicines({ camperId, name, onDone }: { camperId: string; n
   );
 }
 
+/** What has been counted in for this camper, with any medicine added here that is still waiting to send. */
+export function CountedMedicines({ camperId }: { camperId: string }) {
+  const list = useRead("camp", "arrival", { camperId });
+  const added = useWaiting("addMedicine").filter((w) => !w.refused && w.input.camperId === camperId).map((w) => w.input as { name: string; dose: string; time: string; brought: number });
+  return (
+    <Loaded from={list}>{({ medicines }) => {
+      const all = [...medicines, ...added];
+      return all.length ? <View>{all.map((m, i) => <Row key={i} first={i === 0} icon="med" title={m.name} detail={`${m.dose} · ${m.time} · ${m.brought ? `${m.brought} brought` : "Not brought"}`} />)}</View> : <Txt soft>None on the form.</Txt>;
+    }}</Loaded>
+  );
+}
+
 /** At check-in, for a medicine the family brought that is not on the form. */
-export function AddMedicine({ camperId, name }: { camperId: string; name: string }) {
+export function AddMedicine({ camperId }: { camperId: string }) {
   const times = useRead("camp", "arrival", { camperId }).data?.times ?? [];
-  const add = useDo("camp", "addMedicine", { label: `Added medicine, ${name}`, done: "Medicine added." });
+  const add = useDo("camp", "addMedicine", { label: "Added medicine", done: "Medicine added." });
   const [m, setM] = useState<{ name: string; dose: string; time: string; brought: number; rid: string } | null>(null);
   if (!m) return <Btn small icon="plus" label="Add one not on the form" onPress={() => setM({ name: "", dose: "", time: "", brought: 1, rid: newRid() })} />;
   return (
@@ -45,9 +60,9 @@ export function AddMedicine({ camperId, name }: { camperId: string; name: string
   );
 }
 
-export function ReturnMedicines({ camperId, name }: { camperId: string; name: string }) {
+export function ReturnMedicines({ camperId }: { camperId: string }) {
   const list = useRead("camp", "arrival", { camperId });
-  const save = useDo("camp", "returnMedicines", { label: `Medicines returned, ${name}`, done: "Returned." });
+  const save = useDo("camp", "returnMedicines", { label: "Medicines returned", done: "Returned." });
   const [back, setBack] = useState<string[]>([]), [rid] = useState(newRid);
   return (
     <Loaded from={list}>{({ medicines }) => {

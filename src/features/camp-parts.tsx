@@ -69,6 +69,8 @@ export function DayPlan() {
   return <Card title="Today at camp">{plan.map((x) => <View key={x.id} accessible accessibilityLabel={`${x.time}, ${x.title}${x.now ? ", now" : ""}`} style={[s.line, { gap: 13, minHeight: 40 }, x.now && { backgroundColor: c.goldSoft, borderRadius: 14, marginHorizontal: -8, paddingHorizontal: 8 }]}><View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: x.now ? c.gold : c.edge }} /><Txt kind="label" color={c.dark ? c.greenText : c.green} style={{ width: 74 }}>{x.time}</Txt><Txt bold={x.now} style={s.flex}>{x.title}</Txt></View>)}</Card>;
 }
 
+/** Camp jobs that may write a behavior note. */
+export const notesFrom = (role: string | null | undefined) => role === "nurse" || role === "director" || role === "counselor";
 /** The family answered, and the answer was that there is nothing. */
 export const saysNone = (text: string) => /^none\.?$/i.test(text.trim());
 /** Puts the camper's name in words a family agrees to. */

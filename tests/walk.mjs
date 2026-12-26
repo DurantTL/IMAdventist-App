@@ -101,7 +101,8 @@ const jobs = {
     await t.tap("Report"); await t.tick(/^Also hide everything/); await t.look("report"); await t.tap("Send report"); await t.p.waitForTimeout(500);
     await t.menu("Camp"); await t.tap("Open Riley’s summer"); await t.look("summer"); await t.tick(/^Bible/); await t.tap(/^Finish the health form/); await t.sees("In the real app this opens the website"); await t.tap("Back");
     await t.tap("Photos"); await t.sees("Canoe dock"); await t.tap("Take this picture down"); await t.tap("Yes, take it down for everyone"); await t.sees("The picture is down for every family."); await t.look("photos"); await t.tap("Back");
-    await t.tap("Sign up"); await t.pick("Another person"); await t.fill("First name", "Sample"); await t.fill("Last name", "Child"); await t.fill("Birth date", `1/2/${new Date().getFullYear() - 11}`); await t.pick("Female"); await t.look("camp-sign-up"); await t.pick(/^Junior 2/); await t.tap("Sign up"); await t.sees("That week is full, so they are on the waitlist.");
+    const leaders = t.seen(t.p.getByRole("button", { name: /^Leadership Camp/ })); assert.match(await leaders.getAttribute("aria-label"), /Apply on the camp website\. Apply$/); assert.equal(await t.seen(t.p.getByText(/Ages all ages/i)).count(), 0);
+    await t.tap("Sign up"); await t.fill("Birth date", "6/30/2015"); await t.pick("Another person"); assert.equal(await t.seen(t.p.getByLabel("Birth date", { exact: true })).inputValue(), "", "a birth date never moves to someone else"); await t.fill("First name", "Sample"); await t.fill("Last name", "Child"); await t.fill("Birth date", `1/2/${new Date().getFullYear() - 11}`); await t.pick("Female"); await t.look("camp-sign-up"); await t.pick(/^Junior 2/); await t.tap("Sign up"); await t.sees("That week is full, so they are on the waitlist.");
     await t.done();
   },
   async campDesk() {
@@ -125,6 +126,17 @@ const jobs = {
     await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tap("Send Nova home"); await t.sees("Check their photo ID first."); await t.tick(/photo ID$/); await t.fill("Person picking up", "Sample Parent"); await t.tap("Send Nova home"); await t.sees("Nova is signed out.");
     await t.menu("Me"); await t.menu("Today"); await t.tap("Camp mail"); await t.tap("Write to a family"); await t.pick("Harper V."); await t.fill("Message", "Harper can call home on Wednesday."); await t.look("write-to-family"); await t.tap("Send"); await t.sees("Harper can call home on Wednesday.");
     await t.done();
+  },
+  async addedMedicine() {
+    const t = await person("tablet"); await t.signIn("Noel"); await t.menu("Arrive"); await t.confirm(); await t.tap(/^Emerson L/); await t.sees("None on the form.");
+    const add = async (name) => { await t.tap("Add one not on the form"); await t.fill("Name of the medicine", name); await t.fill("Dose", "1 tablet"); await t.seen(t.p.getByRole("radiogroup", { name: "Time" })).getByRole("radio").first().click(); await t.tap("Add medicine"); await t.sees(name); };
+    await add("Sample tablet"); assert.equal(await t.seen(t.p.getByText("None on the form.")).count(), 0); await t.look("added-medicine");
+    // The waiting list never says whose medicine it is.
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back"); await t.menu("Arrive"); await add("Second tablet");
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.sees("Added medicine"); assert.equal(await t.seen(t.p.getByText(/Emerson|Second tablet/)).count(), 0, "no name in the waiting list"); await t.tap("Signal is back"); await t.sees("Everything has been sent.");
+    // The camp office can't write behavior notes, so the page stays closed even by its address.
+    await t.tap("Back"); await t.signIn("Kim"); await t.menu("Campers"); await t.confirm(); await t.sees("You see what your camp job needs."); await t.p.evaluate(() => { history.pushState(null, "", "/campers/note"); dispatchEvent(new PopStateEvent("popstate")); });
+    await t.sees("Your camp job can’t write behavior notes."); await t.done();
   },
   async formKeptBehindSecondStep() {
     const t = await person("tabletWide"); await t.signIn("Kim"); await t.menu("Arrive"); await t.confirm();

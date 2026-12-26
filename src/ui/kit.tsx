@@ -121,11 +121,11 @@ export function Ring({ value, of, size = 92 }: { value: number; of: number; size
 }
 
 /* ---------- lines in a card ---------- */
-export function Row({ title, detail, icon, lead, end, onPress, first, badge }: { title: string; detail?: string; icon?: string; lead?: ReactNode; end?: ReactNode; onPress?: () => void; first?: boolean; badge?: number }) {
+export function Row({ title, detail, icon, lead, end, status, onPress, first, badge }: { title: string; detail?: string; /** What `end` says, for a screen reader. */ status?: string; icon?: string; lead?: ReactNode; end?: ReactNode; onPress?: () => void; first?: boolean; badge?: number }) {
   const { c } = useLook();
   const inside = <>{lead ?? (icon ? <IconDot name={icon} /> : null)}<View style={s.flex}><Txt bold>{title}</Txt>{detail ? <Txt kind="small" soft>{detail}</Txt> : null}</View>{badge ? <Badge n={badge} /> : null}{end ?? (onPress ? <Icon name="next" size={18} color={c.soft} /> : null)}</>;
   const line: ViewStyle = { flexDirection: "row", gap: 12, alignItems: "center", minHeight: 56, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderTopColor: c.line };
-  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={[title, detail, badge ? `${badge} new` : ""].filter(Boolean).join(". ")} onPress={onPress} style={({ pressed }) => [line, pressed && { backgroundColor: c.press }]}>{inside}</Pressable> : <View style={line}>{inside}</View>;
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={[title, detail, status, badge ? `${badge} new` : ""].filter(Boolean).join(". ")} onPress={onPress} style={({ pressed }) => [line, pressed && { backgroundColor: c.press }]}>{inside}</Pressable> : <View style={line}>{inside}</View>;
 }
 
 /* ---------- typing ---------- */

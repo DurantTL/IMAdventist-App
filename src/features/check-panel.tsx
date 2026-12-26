@@ -4,7 +4,7 @@ import { screeningQuestions, type Camper } from "@/contract/camp";
 import { newRid, say, useDo, useRead } from "@/data/app";
 import { usePerson } from "@/data/person";
 import { Care, named, useCampers } from "@/features/camp-parts";
-import { AddMedicine, CountMedicines, ReturnMedicines } from "@/features/medicines";
+import { AddMedicine, CountedMedicines, CountMedicines, ReturnMedicines } from "@/features/medicines";
 import { Avatar, Btn, Card, Check, Chips, Empty, Field, Loaded, Pill, Row, Txt, s } from "@/ui/kit";
 import { SignBox } from "@/ui/sign";
 import { useLook } from "@/ui/theme";
@@ -69,8 +69,8 @@ function In({ camperId, name, age, missing, toCount, nurse, onDone }: { camperId
           : <><Txt kind="label">{m.title}</Txt>{info ? <Txt>{named(info.wording.photo.text, name)}</Txt> : null}<Chips label={m.title} value={filled.photo ?? ""} onChange={(v) => setFilled({ ...filled, photo: v as "yes" | "no" })} options={[["yes", "Yes"], ["no", "No"]]} /></>}</View>)}
       </Step> : null}
       {showMedicines ? <Step n={missing.length ? 2 : 1} title="Medicines" done={!toCount}>
-        {toCount ? nurse ? <CountMedicines camperId={camperId} name={first} /> : <Txt>{first} has medicines to count. Send the family to the nurse. Check-in opens here when they are counted.</Txt> : <Txt soft>{hadMedicines ? "Counted." : "None on the form."}</Txt>}
-        {nurse ? <AddMedicine camperId={camperId} name={first} /> : null}
+        {toCount ? nurse ? <CountMedicines camperId={camperId} /> : <Txt>{first} has medicines to count. Send the family to the nurse. Check-in opens here when they are counted.</Txt> : nurse ? <CountedMedicines camperId={camperId} /> : <Txt soft>Counted.</Txt>}
+        {nurse ? <AddMedicine camperId={camperId} /> : null}
       </Step> : null}
       <Step n={steps + 1} title="Health questions" done={all && (!worry || !!note.trim())}>
         {screeningQuestions.map((q, i) => <View key={q} style={{ gap: 7 }}><Txt>{q}</Txt><Chips label={q} value={answers[i] === null ? "" : answers[i] ? "yes" : "no"} onChange={(v) => setAnswers(answers.map((a, j) => (j === i ? v === "yes" : a)))} options={[["no", "No"], ["yes", "Yes"]]} /></View>)}
@@ -103,7 +103,7 @@ function Out({ camperId, first, pickup, toCount, toReturn, nurse, onDone }: { ca
         {who ? <Check on={id} onChange={setId}>{`I checked ${who}’s photo ID`}</Check> : null}
       </Step>
       {showMedicines ? <Step n={2} title="Return medicines" done={clear}>
-        {clear ? <Txt soft>Returned.</Txt> : !nurse ? <Txt>The nurse or camp director returns the medicines. You can finish here after that.</Txt> : toCount ? <CountMedicines camperId={camperId} name={first} /> : <ReturnMedicines camperId={camperId} name={first} />}
+        {clear ? <Txt soft>Returned.</Txt> : !nurse ? <Txt>The nurse or camp director returns the medicines. You can finish here after that.</Txt> : toCount ? <CountMedicines camperId={camperId} /> : <ReturnMedicines camperId={camperId} />}
       </Step> : null}
       <Step n={showMedicines ? 3 : 2} title="Sign" done={sign.trim().length >= 3 && !!who}><SignBox who="Person picking up" value={sign} onChange={setSign} /></Step>
       <Btn wide tone="gold" label={`Send ${first} home`} busy={send.busy} disabled={!clear} onPress={go} />

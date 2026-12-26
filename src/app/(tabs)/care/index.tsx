@@ -110,5 +110,5 @@ function Visit({ choices, onClose }: { choices: string[]; onClose: () => void })
 }
 
 function Count({ camper, onClose }: { camper: { camperId: string; camper: string }; onClose: () => void }) {
-  return <Sheet open title={`Count for ${camper.camper}`} onClose={onClose}><CountMedicines camperId={camper.camperId} name={camper.camper} onDone={onClose} /></Sheet>;
+  return <Sheet open title={`Count for ${camper.camper}`} onClose={onClose}><CountMedicines camperId={camper.camperId} onDone={onClose} /></Sheet>;
 }

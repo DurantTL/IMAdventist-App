@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { usePerson } from "@/data/person";
-import { Care, useCampers } from "@/features/camp-parts";
+import { Care, notesFrom, useCampers } from "@/features/camp-parts";
 import { StepIn } from "@/features/step-in";
 import { StepUp } from "@/features/step-up";
 import { Avatar, Btn, Card, Chips, Empty, Grid, Loaded, Pill, Search, Txt, s } from "@/ui/kit";
@@ -14,7 +14,7 @@ function Inside() {
   const { campers, ...list } = useCampers();
   const { campRole, healthOff } = usePerson();
   const forms = !healthOff && (campRole === "nurse" || campRole === "director");
-  const notes = campRole === "nurse" || campRole === "director" || campRole === "counselor";
+  const notes = notesFrom(campRole);
   const [q, setQ] = useState(""), [cabin, setCabin] = useState("all");
   const cabins = [...new Set(campers?.map((k) => k.cabin))].sort();
   return (
