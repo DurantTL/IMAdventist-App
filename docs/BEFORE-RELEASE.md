@@ -9,10 +9,11 @@
 - [ ] Publish a privacy policy and terms, and set their addresses
 - [ ] Legal check: photo wording, camp's care statement, the parent's permission for teen chat, slip and health form signatures, and typed names at camp check-in
 - [ ] Say whether parents need a second step to open the camp health form on the website
-- [ ] Agree on one second-step length for both systems. The app proposes 15 minutes
+- [ ] Second step: 15 minutes to start, for events and clubs. Say how long it lasts at the event check-in desk, and whether camp uses 15 minutes too
 - [ ] Say whether a parent account can be linked to its children. My Family stays empty until then
 - [ ] Say which records each system keeps when someone deletes their account
-- [ ] Say whether event check-in must work with no signal, and what the phone may keep
+- [ ] Event check-in works with no signal by keeping the list for that one event, and deletes it after. Agree what it holds: names, parties and check-in state only, also deleted at sign-out or when access ends
+- [ ] Say whether a phone that restarts with no signal may open that list. The second step needs a signal once sign-in is real
 - [ ] Approve a rule for health information on staff tablets before camp tools use real data
 - [x] Confirm the app's permanent name, `org.imsda.imadventist`
 - [ ] Open the Google Play account

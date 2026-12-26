@@ -42,12 +42,14 @@ export function ClubView({ children }: { children: ReactNode }) {
 /** Says when the view ends, with a way to end it now. Nothing shows for people who don't need one. */
 export function ClubViewBar() {
   const { until } = useClubView();
+  const again = useDo("events", "startClubView", { done: "You have a new two hours." });
   const stop = useDo("events", "stopClubView", { done: "Your club view has ended." });
   if (!until) return null;
   return (
     <Card tone="gold">
       <View style={s.between}>
         <Txt style={s.flex}>{`View only until ${clock(until)}`}</Txt>
+        <Btn small label="Start again" hint="Ends this view and gives a new two hours" busy={again.busy} onPress={() => again.run({})} />
         <Btn small label="Stop viewing" busy={stop.busy} onPress={async () => { if (await stop.run({})) dropClubs(); }} />
       </View>
     </Card>

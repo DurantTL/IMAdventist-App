@@ -37,8 +37,8 @@ minutes in the background. The system must check `acr` and `auth_time` itself: t
 
 **How long the second step lasts.** The app asks again after 15 minutes, when it starts, and after two minutes in the
 background. When it asks, `max_age` is 300, so the sign-in page wants a sign-in from the last five minutes, not an older one.
-The systems should count 15 minutes from `auth_time`. One length for both is a choice for a person, and 15 minutes is only the
-proposal.
+The systems should count 15 minutes from `auth_time`. 15 minutes is the length to start with for events
+and clubs. Two lengths are still a choice for a person: the event check-in desk, and camp.
 
 **The name of the second step** (`acr`) is a setting, `EXPO_PUBLIC_STEP_ACR`, because each sign-in system uses its own. It is
 `urn:imsda:acr:2step` unless changed.

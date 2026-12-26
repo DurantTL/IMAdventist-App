@@ -44,7 +44,7 @@ export const eventDetailSchema = eventSchema.extend({
 
 export const registrationSchema = z.object({
   id, eventId: id, eventName: z.string(), startsAt: time, endsAt: time, place: z.string(), label: z.string(),
-  status: known(["submitted", "confirmed", "waitlisted", "cancelled"], "submitted"),
+  status: known(["submitted", "confirmed", "waitlisted", "cancelled", "other"], "other"),
   people: z.array(z.object({ id, name: z.string(), pass: z.string().describe("What the pass QR code holds, or empty when there is no pass yet"), checkedInAt: time.nullable() })),
   lodging: z.string(),
   totalCents: cents.nullable().describe("Both amounts are empty when someone else is billed"), paidCents: cents.nullable(),
@@ -103,18 +103,21 @@ const childSchema = z.object({
 });
 export type Child = z.infer<typeof childSchema>;
 
+/** Where a club's sign-up for an event stands, furthest along first. */
+export const clubSignUps = ["confirmed", "submitted", "waitlisted", "draft", "cancelled"] as const;
 const areaClubSchema = z.object({
   id, name: z.string(), church: z.string().describe("Empty when no church is on file"), kind: known(["pathfinder", "adventurer", "other"], "other"),
   members: z.number().int().describe("Everyone on the roster: young people, adults and staff"),
-  report: z.string().describe("Which monthly report this club sends: Monthly Record or Adventurer report"),
   months: z.array(z.object({
     month: z.string().describe("YYYY-MM"),
+    report: z.string().describe("Which report the club sends for this month: Monthly Record or Adventurer report"),
     status: known(["not due yet", "not submitted", "submitted", "reviewed", "other"], "other").describe("A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else"),
     pastDue: z.boolean().describe("Not submitted, and its due date has passed. A report that came in after its due date is not past due"),
   })).describe("The last few months, newest first"),
-  next: z.object({ eventId: id, name: z.string(), startsAt: time, status: known(["not registered", "submitted", "confirmed", "other"], "other"), going: z.number().int() }).nullable().describe("The next published club event, and this club's registration for it"),
+  next: z.object({ eventId: id, name: z.string(), startsAt: time, status: known([...clubSignUps, "not registered", "other"], "other").describe(`A club can have several teams. The first of these that any team has wins: ${clubSignUps.join(", ")}`), going: z.number().int().describe("People on the club's submitted and confirmed registrations") }).nullable().describe("The next published club event, and this club's registration for it"),
 });
-const deskPartySchema = registrationSchema.pick({ id: true, label: true, lodging: true }).extend({ people: z.array(z.object({ id, name: z.string(), checkedInAt: time.nullable() })) });
+const deskEvent = eventSchema.pick({ id: true, name: true, place: true, startsAt: true, endsAt: true });
+const deskPartySchema = registrationSchema.pick({ id: true, label: true, lodging: true }).extend({ people: z.array(z.object({ id, name: z.string(), checkedInAt: time.nullable(), seeDesk: z.boolean().describe("This person must see someone at the desk first. It never says why") })) });
 const clubViewSchema = z.object({ needed: z.boolean(), until: time.nullable().describe("When the running view ends, or empty when none is running") });
 export type AreaClub = z.infer<typeof areaClubSchema>;
 
@@ -165,31 +168,31 @@ export const eventsContract = {
 
   club: op({ step: true, method: "GET", path: "/clubs/mine", input: none, output: z.object({ clubs: z.array(z.object({
     id, name: z.string(), kind: known(["pathfinder", "adventurer", "other"], "other"),
-    members: z.array(z.object({ id, name: z.string(), level: z.string(), present: z.boolean(), slip: z.boolean() })),
-    attendanceVersion: z.number().int().describe("Goes up each time today's attendance is saved"),
+    members: z.array(z.object({ id, name: z.string(), level: z.string(), slip: z.boolean() })),
+    meetings: z.array(z.object({ id, title: z.string(), version: z.string().describe("Changes each time this note is saved, such as the time it was last saved"), present: z.array(id).describe("Members marked here") })).describe("Today's meeting notes. Empty when there is none yet"),
     signups: z.array(z.object({ id, version: z.number().int(), child: z.string(), level: z.string(), by: z.string(), relation: z.string() })),
     record: z.object({ month: z.string(), status: known(["not started", "started", "sent", "reviewed", "other"], "other") }),
     packet: z.object({ eventId: id, eventName: z.string(), ready: z.number().int(), total: z.number().int() }).nullable(),
   })) }), note: "What a director needs in the hand: today's attendance and what is waiting. Needs the second step. No birth dates, health or contact details." }),
-  attendance: op({ step: true, method: "PUT", path: "/clubs/:clubId/attendance", input: z.object({ clubId: id, day: z.string().describe("YYYY-MM-DD"), version: z.number().int().describe("The `attendanceVersion` this was based on"), members: z.array(z.object({ id, present: z.boolean() })).describe("Everyone on the list, here or not"), rid }), output: ok, offline: true, note: "Who is at today's meeting: the whole list each time. Answer 409 `CONFLICT` when someone else saved since that version." }),
+  attendance: op({ step: true, method: "PUT", path: "/clubs/:clubId/attendance", input: z.object({ clubId: id, day: z.string().describe("YYYY-MM-DD"), meetingId: id.nullable().describe("The note this is for. Empty makes the first note of the day. A second one is made on the website"), version: z.string().describe("The `version` of that note this was based on, or empty for a new one"), members: z.array(z.object({ id, present: z.boolean() })).describe("Everyone on the list, here or not"), rid }), output: ok, offline: true, note: "Who is at today's meeting: the whole list each time. Answer 409 `CONFLICT` when someone else saved since that version, or when a new note is asked for and the day has one." }),
   answerSignup: op({ step: true, method: "POST", path: "/clubs/:clubId/signups/:signupId", input: z.object({ clubId: id, signupId: id, version: z.number().int(), accept: z.boolean() }), output: ok, note: "Accept or decline a child's sign-up. Answer 409 `CONFLICT` when it changed since that version, or 409 `USE_WEBSITE` when it must be finished on the website." }),
   remindSlips: op({ step: true, method: "POST", path: "/clubs/:clubId/slip-reminder", input: z.object({ clubId: id, eventId: id }), output: z.object({ families: z.number().int() }), note: "Later: the app has no button for this yet. Remind the club's own families whose permission slip for one outing is missing." }),
 
   clubView: op({ step: true, method: "GET", path: "/area/view", input: none, output: clubViewSchema, note: "Whether this person must start a view before seeing clubs, and when the one they started ends. A youth admin needs one. An area coordinator and a clubs administrator do not." }),
-  startClubView: op({ step: true, method: "POST", path: "/area/view", input: none, output: clubViewSchema, note: "Starts the same two-hour, view-only coordinator view as the website, and records who started it and when. Starting again while one is running keeps its end time. Signing out ends it, and so does losing the role." }),
+  startClubView: op({ step: true, method: "POST", path: "/area/view", input: none, output: clubViewSchema, note: "Starts the same two-hour, view-only coordinator view as the website, and records who started it and when. Starting again ends the running view and gives a new two hours. Signing out ends it, and so does losing the role. It also ends with the staff sign-in, and how the app learns of that waits on the sign-in choice." }),
   stopClubView: op({ method: "DELETE", path: "/area/view", input: none, output: ok, note: "Ends the view now, and records it. Fine to call when none is running." }),
   areaClubs: op({ step: true, method: "GET", path: "/area/clubs", input: none, output: z.object({ scope: z.string().describe("Which clubs these are, in words: Every club, or Pathfinder clubs"), clubs: z.array(areaClubSchema) }), note: "Every club an area coordinator, youth admin or clubs administrator looks after, and no other. Read the limits fresh on every request, and leave out visiting clubs. Answer 403 `CLUB_VIEW_REQUIRED` when `clubView` says one is needed and none is running. Counts only: no member names here." }),
   areaClub: op({ step: true, method: "GET", path: "/area/clubs/:clubId", input: z.object({ clubId: id }), output: areaClubSchema.extend({ list: z.array(z.object({ id, name: z.string(), as: known(["youth", "adult", "staff", "other"], "other"), level: z.string().describe("Class level, or empty") })) }), note: "One of those clubs with its member names and class levels, view only. No ages, birth dates, health, guardians or contact details. Answer 404 for a club outside what this person looks after, and 403 `CLUB_VIEW_REQUIRED` as in `areaClubs`." }),
 
-  family: op({ method: "GET", path: "/family", input: none, output: z.object({ children: z.array(childSchema) }), note: "A parent's own children: progress, slips and what is next. A teen gets their own record. No health information. A slip can hold medical questions, so it is read and signed on the website (`slip:<slipId>`) and only its title and state come here. Parents see nothing until they can be linked to a child." }),
+  family: op({ method: "GET", path: "/family", input: none, output: z.object({ children: z.array(childSchema) }), note: "A parent's own children: progress, slips and what is next. A teen gets their own record. No health information. A slip can hold medical questions, so it is read and signed on the website (`slip:<slipId>`) and only its title and state come here. The website has no signed-in page for it yet. Parents see nothing until they can be linked to a child." }),
 
-  classes: op({ step: true, method: "GET", path: "/classes", input: none, output: z.object({ teaching: z.boolean(), classes: z.array(z.object({ id, name: z.string(), eventName: z.string(), when: z.string(), place: z.string(), seats: z.number().int(), marking: known(["open", "locked"], "locked"), students: z.array(z.object({ id, name: z.string(), club: z.string(), mark: known(["none", "here", "done"], "none") })) })) }), note: "A teacher's classes with students, or a teen's own classes with an empty list of students." }),
-  markStudent: op({ step: true, method: "POST", path: "/classes/:classId/marks", input: z.object({ classId: id, studentId: id, mark: z.enum(["none", "here", "done"]), rid }), output: ok, offline: true, note: "Mark a student here or finished, while `marking` is open." }),
+  classes: op({ step: true, method: "GET", path: "/classes", input: none, output: z.object({ teaching: z.boolean(), classes: z.array(z.object({ id, name: z.string(), eventName: z.string(), when: z.string(), place: z.string(), seats: z.number().int(), marking: known(["open", "locked"], "locked"), students: z.array(z.object({ id, name: z.string(), club: z.string(), mark: known(["none", "here", "done"], "none"), locked: z.boolean().describe("Already in the honor record, so it can't change here") })) })) }), note: "A teacher's classes with students, or a teen's own classes with an empty list of students." }),
+  markStudent: op({ step: true, method: "POST", path: "/classes/:classId/marks", input: z.object({ classId: id, studentId: id, mark: z.enum(["none", "here", "done"]), rid }), output: ok, offline: true, note: "Mark a student here or finished, while `marking` is open and the student is not `locked`." }),
 
-  desks: op({ step: true, method: "GET", path: "/desk", input: none, output: z.object({ events: z.array(eventSchema.pick({ id: true, name: true, place: true, startsAt: true, endsAt: true })) }), note: "The events this person may check people in for, from their check-in permission on each event and not from a role name. An event drops off the day after it ends. Empty for everyone else." }),
-  desk: op({ step: true, method: "GET", path: "/desk/:eventId", input: z.object({ eventId: id }), output: z.object({ eventName: z.string(), parties: z.array(deskPartySchema) }), note: "The check-in list, for an event in `desks` only. No money and no pass codes: the system reads a scanned pass itself." }),
-  deskCheckIn: op({ step: true, method: "POST", path: "/desk/:eventId/check-ins", input: z.object({ eventId: id, personIds: z.array(id).min(1).optional(), pass: z.string().max(200).optional(), rid }), output: z.object({ names: z.array(z.string()), already: z.boolean() }), offline: true, note: "Check people in by list or by a scanned pass." }),
-  deskUndo: op({ step: true, method: "POST", path: "/desk/:eventId/undo", input: z.object({ eventId: id, personId: id }), output: ok, note: "Undo a check-in." }),
+  desks: op({ step: true, method: "GET", path: "/desk", input: none, output: z.object({ events: z.array(deskEvent) }), note: "The events this person may check people in for, from their check-in permission on each event and not from a role name. An event drops off the day after it ends. Empty for everyone else." }),
+  desk: op({ step: true, oneEvent: true, method: "GET", path: "/desk/:eventId", input: z.object({ eventId: id }), output: z.object({ event: deskEvent, parties: z.array(deskPartySchema) }), note: "The check-in list, for an event in `desks` only. No money and no pass codes: the system reads a scanned pass itself. The phone keeps this list for the last event opened, to work with no signal: names, parties and check-in state only. It goes when the event ends, at sign-out, and when this request is refused." }),
+  deskCheckIn: op({ step: true, method: "POST", path: "/desk/:eventId/check-ins", input: z.object({ eventId: id, personIds: z.array(id).min(1).optional(), pass: z.string().max(200).optional(), doneAt: time.describe("When it was done at the desk. It may arrive later"), rid }), output: z.object({ people: z.array(z.object({ id, name: z.string(), result: known(["in", "already", "see desk", "not done"], "not done"), why: z.string().describe("For `not done`, in plain words. Otherwise empty") })) }), offline: true, note: "Check people in by list or by a scanned pass, with an answer for each person. One in a party can be turned down while the rest go in. A check-in made before a staff correction, but sent after it, is `not done` and changes nothing." }),
+  deskUndo: op({ step: true, method: "POST", path: "/desk/:eventId/undo", input: z.object({ eventId: id, personId: id }), output: ok, note: "Undo a check-in. This is a staff correction: a check-in made before it can't bring the old state back." }),
   review: op({ step: true, method: "GET", path: "/review", input: none, output: z.object({
     reports: z.array(z.object({ id, where: z.string(), author: z.string(), body: z.string(), reason: z.string(), at: time, deletedByAuthor: z.boolean() })),
     requests: z.array(z.object({ id, name: z.string(), group: z.string(), role: z.string() })),

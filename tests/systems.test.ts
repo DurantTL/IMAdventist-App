@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { campContract } from "@/contract/camp";
+import { leftOut, tellCheckIn } from "@/data/desk-list";
 import { Refusal } from "@/contract/core";
 import { eventsContract } from "@/contract/events";
 import { httpCaller, NoSignal, waitFor } from "@/data/http";
@@ -95,9 +96,11 @@ describe("events and clubs", () => {
   });
   it("turns down attendance based on an old list", async () => {
     const dana = as("dana").events; const club = (await dana("club", {})).clubs[0]!;
-    const save = (version: number) => dana("attendance", { clubId: club.id, day: "2027-01-02", version, members: club.members.map((m, i) => ({ id: m.id, present: i === 0 })), rid: rid() });
-    await save(club.attendanceVersion); await expect(save(club.attendanceVersion)).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
-    expect((await dana("club", {})).clubs[0]!.members.filter((m) => m.present)).toHaveLength(1);
+    const note = club.meetings[0]!, save = (version: string, meetingId: string | null = note.id) => dana("attendance", { clubId: club.id, day: "2027-01-02", meetingId, version, members: club.members.map((m, i) => ({ id: m.id, present: i === 0 })), rid: rid() });
+    await save(note.version); await expect(save(note.version)).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
+    // The day has a note already, so a new one is not made beside it.
+    await expect(save("", null)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect((await dana("club", {})).clubs[0]!.meetings[0]!.present).toHaveLength(1);
   });
   it("marks only the alerts it was told about", async () => {
     const dana = as("dana").events; const fresh = (await dana("notices", {})).notices.filter((x) => !x.read); expect(fresh.length).toBeGreaterThan(0);
@@ -106,10 +109,29 @@ describe("events and clubs", () => {
   it("keeps teens out of event communities", async () => { expect((await as("jo").events("feed", {})).spaces).toEqual([]); });
   it("checks people in from a pass, once", async () => {
     const desk = as("taylor").events;
-    expect(await desk("deskCheckIn", { eventId: "honors", pass: "IMA:R-1042-1", rid: rid() })).toEqual({ names: ["Riley R."], already: false });
-    expect(await desk("deskCheckIn", { eventId: "honors", pass: "IMA:R-1042-1", rid: rid() })).toMatchObject({ already: true });
+    const scan = { eventId: "honors", pass: "IMA:R-1042-1", doneAt };
+    expect((await desk("deskCheckIn", { ...scan, rid: rid() })).people).toMatchObject([{ name: "Riley R.", result: "in" }]);
+    expect((await desk("deskCheckIn", { ...scan, rid: rid() })).people).toMatchObject([{ result: "already" }]);
     expect(JSON.stringify(await desk("desk", { eventId: "honors" }))).not.toMatch(/IMA:|Cents/);
-    await expect(desk("deskCheckIn", { eventId: "honors", pass: "nonsense", rid: rid() })).rejects.toThrow(/not for this event/);
+    await expect(desk("deskCheckIn", { eventId: "honors", pass: "nonsense", doneAt, rid: rid() })).rejects.toThrow(/not for this event/);
+  });
+  it("answers for each person in a party, and says who must see the desk", async () => {
+    const desk = as("taylor").events, { parties } = await desk("desk", { eventId: "honors" }), people = parties.find((p) => p.id === "R-1043")!.people;
+    const answer = await desk("deskCheckIn", { eventId: "honors", personIds: people.map((p) => p.id), doneAt, rid: rid() });
+    expect(answer.people.map((p) => p.result)).toEqual(["in", "in", "in", "see desk", "in"]);
+    expect(tellCheckIn(answer)).toEqual({ bad: true, text: "Checked in: Ari P., Bo L., Cam R., Lee Sample. Must see someone at the desk: Dee S." });
+    expect(leftOut(answer)).toMatch(/^1 of 5 people were not checked in/); expect(leftOut(answer)).not.toContain("Dee");
+  });
+  it("does not let a late check-in undo a staff correction", async () => {
+    const desk = as("taylor").events, one = { eventId: "honors", personIds: ["R-1044-1"] }, before = new Date(Date.now() - 60_000).toISOString();
+    await desk("deskCheckIn", { ...one, doneAt: before, rid: rid() }); await desk("deskUndo", { eventId: "honors", personId: "R-1044-1" });
+    expect((await desk("deskCheckIn", { ...one, doneAt: before, rid: rid() })).people).toMatchObject([{ result: "not done" }]);
+    const now = async () => (await desk("desk", { eventId: "honors" })).parties.find((p) => p.id === "R-1044")!.people[0]!.checkedInAt;
+    expect(await now()).toBeNull(); await desk("deskCheckIn", { ...one, doneAt: new Date(Date.now() + 5).toISOString(), rid: rid() }); expect(await now()).not.toBeNull();
+  });
+  it("keeps a class mark that is already in the honor record", async () => {
+    await expect(as("alex").events("markStudent", { classId: "c1", studentId: "bo", mark: "none", rid: rid() })).rejects.toThrow(/honor record/);
+    await as("alex").events("markStudent", { classId: "c1", studentId: "ari", mark: "here", rid: rid() });
   });
 });
 
@@ -133,7 +155,7 @@ describe("leaders over many clubs", () => {
   });
   it("see what is past due, and only a clubs administrator sees the reviewed mark", async () => {
     const oak = await as("reese").events("areaClub", { clubId: "oak-a" });
-    expect(oak.report).toBe("Adventurer report"); expect(oak.months.map((m) => m.status)).toContain("not submitted"); expect(oak.months.filter((m) => m.pastDue)).toHaveLength(1); expect(oak.months[0]).toMatchObject({ status: "not due yet", pastDue: false });
+    expect(new Set(oak.months.map((m) => m.report))).toEqual(new Set(["Adventurer report"])); expect(oak.months.map((m) => m.status)).toContain("not submitted"); expect(oak.months.filter((m) => m.pastDue)).toHaveLength(1); expect(oak.months[0]).toMatchObject({ status: "not due yet", pastDue: false });
     const marks = async (id: string) => (await as(id).events("areaClub", { clubId: "cedar-p" })).months.map((m) => m.status);
     for (const id of ["jamie", "reese"]) expect(await marks(id), id).toEqual(["not due yet", "submitted", "submitted"]);
     for (const id of ["blair", "skyler"]) expect(await marks(id), id).toEqual(["not due yet", "reviewed", "reviewed"]);
@@ -144,21 +166,24 @@ describe("leaders over many clubs", () => {
     const reese = as("reese");
     const { needed, until } = await reese.events("clubView", {});
     expect(needed).toBe(true); expect(Date.parse(until!) - Date.now()).toBeGreaterThan(119 * 60_000); expect(Date.parse(until!) - Date.now()).toBeLessThanOrEqual(120 * 60_000);
-    expect((await reese.events("startClubView", {})).until).toBe(until);
-    vi.useFakeTimers({ now: Date.parse(until!) + 1, toFake: ["Date"] });
+    // Starting again ends the first view and gives a new two hours.
+    vi.useFakeTimers({ now: Date.now() + 30 * 60_000, toFake: ["Date"] });
+    let later: string; try { later = (await reese.events("startClubView", {})).until!; } finally { vi.useRealTimers(); }
+    expect(Date.parse(later) - Date.parse(until!)).toBeGreaterThan(29 * 60_000);
+    vi.useFakeTimers({ now: Date.parse(later) + 1, toFake: ["Date"] });
     try { await expect(reese.events("areaClubs", {})).rejects.toMatchObject({ code: "CLUB_VIEW_REQUIRED" }); expect((await reese.events("clubView", {})).until).toBeNull(); } finally { vi.useRealTimers(); }
     await reese.events("stopClubView", {});
     for (const ask of [reese.events("areaClubs", {}), reese.events("areaClub", { clubId: "cedar-p" })]) await expect(ask).rejects.toMatchObject({ status: 403, code: "CLUB_VIEW_REQUIRED" });
     for (const id of ["jamie", "blair", "skyler"]) expect(await as(id).events("clubView", {}), id).toEqual({ needed: false, until: null });
     for (const id of ["dana", "jamie", "sam"]) await expect(as(id).events("startClubView", {}), id).rejects.toMatchObject({ status: 403 });
   });
-  it("change nothing in a club", async () => { await expect(as("reese").events("attendance", { clubId: "cedar-p", day: "2027-01-02", version: 0, members: [], rid: rid() })).rejects.toMatchObject({ status: 403 }); });
+  it("change nothing in a club", async () => { await expect(as("reese").events("attendance", { clubId: "cedar-p", day: "2027-01-02", meetingId: null, version: "", members: [], rid: rid() })).rejects.toMatchObject({ status: 403 }); });
   it("check people in only for their own events", async () => {
     const desks = async (id: string) => (await as(id).events("desks", {})).events.map((e) => e.id);
     expect(await desks("taylor")).toEqual(["honors", "womens", "campmeeting"]); expect(await desks("reese")).toEqual(["honors", "womens"]);
     expect(await desks("blair")).toEqual(["honors"]); expect(await desks("jamie")).toEqual([]); expect(await desks("sam")).toEqual([]);
     await expect(as("blair").events("desk", { eventId: "womens" })).rejects.toMatchObject({ status: 403 });
-    await expect(as("reese").events("deskCheckIn", { eventId: "campmeeting", pass: "x", rid: rid() })).rejects.toMatchObject({ status: 403 });
+    await expect(as("reese").events("deskCheckIn", { eventId: "campmeeting", pass: "x", doneAt, rid: rid() })).rejects.toMatchObject({ status: 403 });
     await expect(as("reese").events("review", {})).rejects.toMatchObject({ status: 403 });
   });
   it("keep camp and clubs apart", async () => {

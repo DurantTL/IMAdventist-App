@@ -1,4 +1,4 @@
-import { eventsContract, reactions, topics, type EventsContract } from "@/contract/events";
+import { clubSignUps, eventsContract, reactions, topics, type EventsContract } from "@/contract/events";
 import type { Handlers } from "@/contract/core";
 import { people, personById } from "./accounts";
 import { newId, no, PracticeSystem, type Done } from "./system";
@@ -21,8 +21,8 @@ function friday(daysAhead: number) {
   return d.getTime();
 }
 const party = (id: string, eventId: string, by: string, label: string, names: string[], lodging: string, each: number, paid = true, billed = "") => ({
-  id, eventId, by, label, lodging, billed, status: "confirmed" as const, totalCents: names.length * each, paidCents: paid ? names.length * each : 0,
-  people: names.map((name, i) => ({ id: `${id}-${i + 1}`, name, pass: `IMA:${id}-${i + 1}`, checkedInAt: null as string | null })),
+  id, eventId, by, label, lodging, billed, status: "confirmed" as (typeof clubSignUps)[number], totalCents: names.length * each, paidCents: paid ? names.length * each : 0,
+  people: names.map((name, i) => ({ id: `${id}-${i + 1}`, name, pass: `IMA:${id}-${i + 1}`, checkedInAt: null as string | null, undoneAt: 0, seeDesk: name === "Dee S." })),
 });
 const msg = (by: string, body: string, hoursAgo: number, more: Partial<Msg> = {}): Msg => ({ id: newId("m"), by, body, at: Date.now() - hoursAgo * H, deleted: false, hidden: false, pinned: false, replyTo: null, reacts: [], reports: [], ...more });
 /** Enough older messages to need more than one page, starting ten weeks ago. */
@@ -55,9 +55,10 @@ export function seedEvents() {
   ];
   const otherClub = (id: string, town: string, kind: "pathfinder" | "adventurer", director: string, names: string[], reports: "behind" | "submitted" | "reviewed", church = `${town} church`) => {
     const levels = kind === "pathfinder" ? ["Friend", "Companion", "Explorer", "Ranger"] : ["Little Lamb", "Busy Bee", "Sunbeam", "Builder"];
-    return { id, name: `${town} ${kind === "pathfinder" ? "Pathfinders" : "Adventurers"}`, church, kind, director, reports, members: [...names.map((name, i) => kid(`${id}-${i}`, name, levels[i % 4]!, false, true)), { ...kid(`${id}-staff`, nameOf(director), "", false, true), staff: true }], signups: [], attendanceVersion: 0, record: { month: "this month", status: "started" as "started" | "sent" } };
+    return { id, name: `${town} ${kind === "pathfinder" ? "Pathfinders" : "Adventurers"}`, church, kind, director, reports, members: [...names.map((name, i) => kid(`${id}-${i}`, name, levels[i % 4]!, true)), { ...kid(`${id}-staff`, nameOf(director), "", true), staff: true }], signups: [], meetings: [] as ReturnType<typeof meeting>[], record: { month: "this month", status: "started" as "started" | "sent" } };
   };
-  const kid = (id: string, name: string, level: string, present: boolean, slip: boolean) => ({ id, name, level, present, slip, staff: false });
+  const kid = (id: string, name: string, level: string, slip: boolean) => ({ id, name, level, slip, staff: false });
+  const meeting = (id: string, title: string, present: string[]) => ({ id, title, version: "1", present });
   const member = (admin = false, readOnly = false) => ({ admin, notify: "ALL" as const, readOnly, readAt: Date.now() - 12 * H });
   const groups: Grp[] = [
     { id: "lounge", name: "Directors lounge", description: "Club directors and youth staff", announcementsOnly: false, minors: false, openTo: ["director", "staff", "areaCoordinator", "youthAdmin", "clubsAdmin"], asked: [], members: { dana: member(), taylor: member(true), skyler: member() },
@@ -103,11 +104,11 @@ export function seedEvents() {
     ],
     clubs: [
       { id: "riverton-p", name: "Riverton Pathfinders", church: "Riverton church", kind: "pathfinder" as const, director: "dana", reports: "submitted" as "behind" | "submitted" | "reviewed",
-        members: [kid("riley", "Riley R.", "Friend", true, false), kid("avery", "Avery K.", "Companion", true, false), kid("quinn", "Quinn T.", "Explorer", false, true), kid("rowan", "Rowan B.", "Companion", true, true), kid("emerson", "Emerson L.", "Ranger", true, true), kid("harper", "Harper V.", "Friend", true, false), kid("sky", "Sky M.", "Voyager", false, true), kid("finley", "Finley D.", "Friend", true, true)],
-        signups: [{ id: "su1", child: "Casey M.", level: "Friend", by: "Pat Moreno", relation: "Parent", version: 1 }], attendanceVersion: 0, record: { month: "this month", status: "started" as "started" | "sent" } },
+        members: [kid("riley", "Riley R.", "Friend", false), kid("avery", "Avery K.", "Companion", false), kid("quinn", "Quinn T.", "Explorer", true), kid("rowan", "Rowan B.", "Companion", true), kid("emerson", "Emerson L.", "Ranger", true), kid("harper", "Harper V.", "Friend", false), kid("sky", "Sky M.", "Voyager", true), kid("finley", "Finley D.", "Friend", true)],
+        signups: [{ id: "su1", child: "Casey M.", level: "Friend", by: "Pat Moreno", relation: "Parent", version: 1 }], meetings: [meeting("mt1", "Club meeting", ["riley", "avery", "rowan", "emerson", "harper", "finley"])], record: { month: "this month", status: "started" as "started" | "sent" } },
       { id: "riverton-a", name: "Riverton Adventurers", church: "Riverton church", kind: "adventurer" as const, director: "dana", reports: "submitted" as "behind" | "submitted" | "reviewed",
-        members: [kid("jordan", "Jordan R.", "Busy Bee", true, true), kid("nova", "Nova P.", "Eager Beaver", true, false), kid("ellis", "Ellis W.", "Sunbeam", true, true), kid("remy", "Remy S.", "Little Lamb", false, true), kid("kit", "Kit A.", "Builder", true, true)],
-        signups: [] as { id: string; child: string; level: string; by: string; relation: string; version: number }[], attendanceVersion: 0, record: { month: "this month", status: "started" as "started" | "sent" } },
+        members: [kid("jordan", "Jordan R.", "Busy Bee", true), kid("nova", "Nova P.", "Eager Beaver", false), kid("ellis", "Ellis W.", "Sunbeam", true), kid("remy", "Remy S.", "Little Lamb", true), kid("kit", "Kit A.", "Builder", true)],
+        signups: [] as { id: string; child: string; level: string; by: string; relation: string; version: number }[], meetings: [meeting("mt2", "Adventurer meeting", ["jordan", "nova", "ellis", "kit"]), meeting("mt3", "Parade practice", [])], record: { month: "this month", status: "started" as "started" | "sent" } },
       otherClub("cedar-p", "Cedar Hill", "pathfinder", "lee", ["Ari P.", "Bo L.", "Cam R.", "Dee S.", "Eli N."], "reviewed"),
       otherClub("maple-p", "Maple Hollow", "pathfinder", "chris", ["Fern A.", "Gray H.", "Indy C.", "Jules W."], "behind"),
       otherClub("prairie-a", "Prairie Lane", "adventurer", "casey", ["Lane B.", "Micah F.", "Noa G."], "submitted", ""),
@@ -122,8 +123,8 @@ export function seedEvents() {
       { id: "jo-record", of: "jo", name: "Jo", clubName: "Riverton Pathfinders", level: "TLT, year 2", requirementsDone: 11, requirements: 18, honors: ["Drilling and Marching", "Camping Skills I", "First Aid"], slips: [], next: [{ id: "d", title: "Flag duty", when: "Sabbath, 7:15 AM" }] },
     ],
     classes: [
-      { id: "c1", teacher: "alex", name: "Knot Tying", eventName: "Honors Weekend", when: "Sabbath, 2:30 PM", place: "Pavilion", seats: 8, marking: "open" as "open" | "locked", students: [["riley", "Riley R.", "Riverton"], ["quinn", "Quinn T.", "Riverton"], ["ari", "Ari P.", "Cedar Hill"], ["bo", "Bo L.", "Cedar Hill"]].map(([id, name, club]) => ({ id: id!, name: name!, club: club!, mark: "none" as Mark })) },
-      { id: "c2", teacher: "alex", name: "Camping Skills I", eventName: "Honors Weekend", when: "Sunday, 9:00 AM", place: "Lakeside", seats: 10, marking: "open" as "open" | "locked", students: [["jo", "Jo S.", "Riverton"], ["rowan", "Rowan B.", "Riverton"], ["cam", "Cam R.", "Cedar Hill"]].map(([id, name, club]) => ({ id: id!, name: name!, club: club!, mark: "none" as Mark })) },
+      { id: "c1", teacher: "alex", name: "Knot Tying", eventName: "Honors Weekend", when: "Sabbath, 2:30 PM", place: "Pavilion", seats: 8, marking: "open" as "open" | "locked", students: [["riley", "Riley R.", "Riverton"], ["quinn", "Quinn T.", "Riverton"], ["ari", "Ari P.", "Cedar Hill"], ["bo", "Bo L.", "Cedar Hill"]].map(([id, name, club]) => ({ id: id!, name: name!, club: club!, mark: (id === "bo" ? "done" : "none") as Mark, locked: id === "bo" })) },
+      { id: "c2", teacher: "alex", name: "Camping Skills I", eventName: "Honors Weekend", when: "Sunday, 9:00 AM", place: "Lakeside", seats: 10, marking: "open" as "open" | "locked", students: [["jo", "Jo S.", "Riverton"], ["rowan", "Rowan B.", "Riverton"], ["cam", "Cam R.", "Cedar Hill"]].map(([id, name, club]) => ({ id: id!, name: name!, club: club!, mark: (id === "bo" ? "done" : "none") as Mark, locked: id === "bo" })) },
     ],
   };
 }
@@ -144,7 +145,7 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
   const event = (id: string) => db.events.find((e) => e.id === id) ?? no("That event was not found.", "NOT_FOUND", 404);
   const mineIn = (id: string | null, eventId: string) => db.registrations.find((r) => r.eventId === eventId && r.by === id && r.status === "confirmed") ?? null;
   const card = (e: EventsDb["events"][number], id: string | null) => ({ ...e, myRegistrationId: mineIn(id, e.id)?.id ?? null });
-  const reg = (r: EventsDb["registrations"][number]) => { const e = event(r.eventId); return { ...r, ...(r.billed ? { totalCents: null, paidCents: null } : {}), payText: r.billed, eventName: e.name, startsAt: e.startsAt, endsAt: e.endsAt, place: e.place }; };
+  const reg = (r: EventsDb["registrations"][number]) => { const e = event(r.eventId); return { ...r, status: r.status === "draft" ? "other" as const : r.status, ...(r.billed ? { totalCents: null, paidCents: null } : {}), payText: r.billed, eventName: e.name, startsAt: e.startsAt, endsAt: e.endsAt, place: e.place }; };
   // An event community is for adults who are going, and event staff.
   const spaces = (id: string | null) => { const p = who(id); return p.adult ? db.events.filter((e) => mineIn(id, e.id) || p.roles.includes("staff")) : []; };
   const space = (id: string | null, eventId: string) => spaces(id).find((e) => e.id === eventId) ?? no("This community is for people going to the event.", "NOT_ALLOWED", 403);
@@ -176,13 +177,15 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
     return [0, 1, 2].map((back) => {
       const d = new Date(now.getFullYear(), now.getMonth() - back, 1), open = c.reports === "behind" && back <= firstDue;
       const status = back === 0 ? "not due yet" as const : open ? "not submitted" as const : c.reports === "reviewed" && seesReviewed ? "reviewed" as const : "submitted" as const;
-      return { month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, status, pastDue: open && back >= firstDue };
+      return { month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, report: c.kind === "pathfinder" ? "Monthly Record" : "Adventurer report", status, pastDue: open && back >= firstDue };
     });
   };
   const areaView = (c: EventsDb["clubs"][number], id: string | null) => {
     const e = c.kind === "pathfinder" ? event(CLUB_EVENT) : null;
-    const going = db.registrations.filter((r) => r.eventId === e?.id && r.label === c.name && r.status === "confirmed").reduce((n, r) => n + r.people.length, 0);
-    return { id: c.id, name: c.name, church: c.church, kind: c.kind, members: c.members.length, report: c.kind === "pathfinder" ? "Monthly Record" as const : "Adventurer report" as const, months: months(c, who(id).roles.includes("clubsAdmin")), next: e && { eventId: e.id, name: e.name, startsAt: e.startsAt, status: going ? "confirmed" as const : "not registered" as const, going } };
+    const teams = db.registrations.filter((r) => r.eventId === e?.id && r.label === c.name);
+    const going = teams.filter((r) => r.status === "confirmed" || r.status === "submitted").reduce((n, r) => n + r.people.length, 0);
+    const status = clubSignUps.find((x) => teams.some((r) => r.status === x)) ?? ("not registered" as const);
+    return { id: c.id, name: c.name, church: c.church, kind: c.kind, members: c.members.length, months: months(c, who(id).roles.includes("clubsAdmin")), next: e && { eventId: e.id, name: e.name, startsAt: e.startsAt, status, going } };
   };
   // Staff work every event. A youth admin works events at Camp Heritage, and a clubs administrator works club events.
   const desks = (id: string | null) => { const { roles } = who(id); return db.events.filter((e) => Date.parse(e.endsAt) + D > Date.now()).filter((e) => roles.includes("staff") || (roles.includes("youthAdmin") && e.place === "Camp Heritage") || (roles.includes("clubsAdmin") && e.id === CLUB_EVENT)); };
@@ -305,31 +308,40 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
 
     club: (id) => { need(id, "director"); return { clubs: db.clubs.filter((c) => c.director === id).map((c) => ({ ...c, packet: packet(c) })) }; },
     attendance: (id, v) => {
-      const c = club(id, v.clubId); if (v.version !== c.attendanceVersion) no("Someone else saved attendance first. Look at the list again before you save.", "CONFLICT", 409);
+      const c = club(id, v.clubId), note = c.meetings.find((m) => m.id === v.meetingId);
+      if (v.meetingId ? !note || v.version !== note.version : c.meetings.length) no("Someone else saved attendance first. Look at the list again before you save.", "CONFLICT", 409);
       const said = new Map(v.members.map((m) => [m.id, m.present])); if (c.members.some((m) => !said.has(m.id))) no("The member list has changed. Look at it again before you save.", "CONFLICT", 409);
-      for (const m of c.members) m.present = said.get(m.id)!; c.attendanceVersion++; return ok;
+      const present = c.members.filter((m) => said.get(m.id)).map((m) => m.id);
+      if (note) Object.assign(note, { present, version: String(Number(note.version) + 1) }); else c.meetings.push({ id: newId("mt"), title: "Club meeting", version: "1", present });
+      return ok;
     },
-    answerSignup: (id, v) => { const c = club(id, v.clubId); const s = c.signups.find((x) => x.id === v.signupId) ?? no("That sign-up was already answered."); if (s.version !== v.version) no("This sign-up has changed. Look at it again.", "CONFLICT", 409); c.signups = c.signups.filter((x) => x !== s); if (v.accept) c.members.push({ id: s.id, name: s.child, level: s.level, present: false, slip: false, staff: false }); return ok; },
+    answerSignup: (id, v) => { const c = club(id, v.clubId); const s = c.signups.find((x) => x.id === v.signupId) ?? no("That sign-up was already answered."); if (s.version !== v.version) no("This sign-up has changed. Look at it again.", "CONFLICT", 409); c.signups = c.signups.filter((x) => x !== s); if (v.accept) c.members.push({ id: s.id, name: s.child, level: s.level, slip: false, staff: false }); return ok; },
     remindSlips: (id, v) => ({ families: packet(club(id, v.clubId))?.eventId !== v.eventId ? 0 : club(id, v.clubId).members.filter((m) => !m.slip).length }),
     clubView: (id) => clubView(id),
-    startClubView: (id) => { if (!needsView(id)) no("Your account can’t open this.", "NOT_ALLOWED", 403); if (!runningView(id)) db.clubViews.push({ by: who(id).id, startedAt: Date.now(), until: Date.now() + 2 * H, stoppedAt: 0 }); return clubView(id); },
+    startClubView: (id) => { if (!needsView(id)) no("Your account can’t open this.", "NOT_ALLOWED", 403); const old = runningView(id); if (old) old.stoppedAt = Date.now(); db.clubViews.push({ by: who(id).id, startedAt: Date.now(), until: Date.now() + 2 * H, stoppedAt: 0 }); return clubView(id); },
     stopClubView: (id) => { const v = runningView(id); if (v) v.stoppedAt = Date.now(); return ok; },
     areaClubs: (id) => { const clubs = areaClubs(id); const p = who(id); return { scope: looksAfterAll(id) ? "Every club" : p.ministries?.length === 1 ? (p.ministries[0] === "pathfinder" ? "Pathfinder clubs" : "Adventurer clubs") : "Pathfinder and Adventurer clubs", clubs: clubs.map((c) => areaView(c, id)) }; },
     areaClub: (id, { clubId }) => { const c = areaClubs(id).find((x) => x.id === clubId) ?? no("That club was not found.", "NOT_FOUND", 404); return { ...areaView(c, id), list: c.members.map((m) => ({ id: m.id, name: m.name, level: m.level, as: m.staff ? "staff" as const : "youth" as const })) }; },
     family: (id) => ({ children: db.children.filter((c) => c.of === who(id).id) }),
     classes: (id) => { const p = who(id); if (p.roles.includes("teacher")) return { teaching: true, classes: db.classes.filter((c) => c.teacher === p.id) }; return { teaching: false, classes: db.classes.filter((c) => c.students.some((s) => s.id === p.id)).map((c) => ({ ...c, students: [] })) }; },
-    markStudent: (id, v) => { need(id, "teacher"); const k = db.classes.find((c) => c.id === v.classId && c.teacher === id); if (k?.marking === "locked") no("This class is closed for marks. Ask the event office."); const s = k?.students.find((x) => x.id === v.studentId) ?? no("That student was not found.", "NOT_FOUND", 404); s.mark = v.mark; return ok; },
+    markStudent: (id, v) => { need(id, "teacher"); const k = db.classes.find((c) => c.id === v.classId && c.teacher === id); if (k?.marking === "locked") no("This class is closed for marks. Ask the event office."); const s = k?.students.find((x) => x.id === v.studentId) ?? no("That student was not found.", "NOT_FOUND", 404); if (s.locked) no(`${s.name} is already in the honor record. Ask the event office to change it.`); s.mark = v.mark; return ok; },
 
     desks: (id) => ({ events: desks(id) }),
-    desk: (id, { eventId }) => { needDesk(id, eventId); return { eventName: event(eventId).name, parties: db.registrations.filter((r) => r.eventId === eventId) }; },
+    desk: (id, { eventId }) => { needDesk(id, eventId); return { event: event(eventId), parties: db.registrations.filter((r) => r.eventId === eventId && (r.status === "confirmed" || r.status === "submitted")) }; },
     deskCheckIn: (id, v) => {
       needDesk(id, v.eventId); const all = db.registrations.filter((r) => r.eventId === v.eventId).flatMap((r) => r.people);
       const found = all.filter((p) => (v.pass ? p.pass === v.pass.trim() : v.personIds?.includes(p.id)));
       if (!found.length) no("That pass is not for this event. Send them to the help desk.", "NOT_FOUND", 404);
-      const already = found.every((p) => p.checkedInAt); for (const p of found) p.checkedInAt ??= new Date().toISOString();
-      return { names: found.map((p) => p.name), already };
+      const at = Math.min(Date.parse(v.doneAt) || Date.now(), Date.now());
+      return { people: found.map((p) => {
+        const say = (result: "in" | "already" | "see desk" | "not done", why = "") => ({ id: p.id, name: p.name, result, why });
+        if (p.checkedInAt) return say("already");
+        if (p.seeDesk) return say("see desk");
+        if (at < p.undoneAt) return say("not done", "Staff changed this after it was done here.");
+        p.checkedInAt = new Date(at).toISOString(); return say("in");
+      }) };
     },
-    deskUndo: (id, v) => { needDesk(id, v.eventId); for (const r of db.registrations) if (r.eventId === v.eventId) for (const p of r.people) if (p.id === v.personId) p.checkedInAt = null; return ok; },
+    deskUndo: (id, v) => { needDesk(id, v.eventId); for (const r of db.registrations) if (r.eventId === v.eventId) for (const p of r.people) if (p.id === v.personId) { p.checkedInAt = null; p.undoneAt = Date.now(); } return ok; },
     review: (id) => { need(id, "staff"); return { reports: reports().map(({ row: _row, by: _by, group: _group, ...r }) => r), requests: requests() }; },
     closeReport: (id, v) => { need(id, "staff"); const r = reports().find((x) => x.id === v.reportId) ?? no("That report was already answered."); if (v.decision === "remove") { r.row.hidden = true; if (r.group) db.told.push({ id: newId("a"), to: r.by, group: r.group, text: "A message you wrote was taken down.", appeal: "To ask for another look, contact the conference office." }); } for (const x of r.row.reports) x.open = false; return ok; },
     declineRequest: (id, v) => { need(id, "staff"); const [gid, person] = v.requestId.split(":"); const g = db.groups.find((x) => x.id === gid && x.asked.includes(person!)) ?? no("That request was already answered."); g.asked = g.asked.filter((a) => a !== person); return ok; },

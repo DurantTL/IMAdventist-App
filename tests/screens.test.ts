@@ -9,6 +9,7 @@ import { ageOn, birthDay } from "@/ui/when";
 import { tabsFor } from "@/data/person";
 import { layoutFor, palettes } from "@/ui/theme";
 import { joinPages, maySave } from "@/data/app";
+import { deskFits, trimDesk, type DeskData } from "@/data/desk-list";
 import { staysOff, type Contract } from "@/contract/core";
 import { campContract } from "@/contract/camp";
 vi.mock("react-native", () => ({ Platform: { OS: "web" }, AppState: { currentState: "active", addEventListener: () => {} }, useWindowDimensions: () => ({ width: 1, height: 1 }) }));
@@ -76,6 +77,27 @@ describe("what is saved on the device", () => {
   it("leaves out an unsent message to the camp nurse, and keeps one to the office", () => {
     const { message } = campContract as Contract;
     expect(staysOff(message!, { threadId: null, to: "nurse" })).toBe(true); expect(staysOff(message!, { threadId: null, to: "office" })).toBe(false);
+  });
+});
+describe("the check-in list kept for one event", () => {
+  const data = () => practiceEvents().run("taylor", "desk", { eventId: "honors" }) as DeskData;
+  it("holds names, parties and check-in state only", () => {
+    const kept = trimDesk(data()); expect(kept.parties.every((p) => p.lodging === "")).toBe(true);
+    expect(Object.keys(kept.parties[0]!.people[0]!).sort()).toEqual(["checkedInAt", "id", "name", "seeDesk"]);
+  });
+  it("opens only for the same person, until the event ends", () => {
+    const saved = { person: "taylor", data: trimDesk(data()) }, end = Date.parse(saved.data.event.endsAt);
+    expect(deskFits(saved, "taylor", end - 1)).toBe(true); expect(deskFits(saved, "taylor", end)).toBe(false);
+    expect(deskFits(saved, "blair", end - 1)).toBe(false); expect(deskFits(saved, null, end - 1)).toBe(false); expect(deskFits(null, "taylor")).toBe(false);
+  });
+});
+describe("a club with several teams", () => {
+  it("shows the sign-up that is furthest along, and counts the people going", () => {
+    const events = practiceEvents(), team = events.db.registrations.find((r) => r.id === "R-1043")!;
+    const next = () => (events.run("jamie", "areaClub", { clubId: "cedar-p" }) as { next: { status: string; going: number } }).next;
+    events.db.registrations.push({ ...structuredClone(team), id: "R-2", status: "waitlisted" }); expect(next()).toMatchObject({ status: "confirmed", going: 5 });
+    team.status = "cancelled"; expect(next()).toMatchObject({ status: "waitlisted", going: 0 });
+    team.status = "submitted"; expect(next()).toMatchObject({ status: "submitted", going: 5 });
   });
 });
 describe("a long chat", () => {
