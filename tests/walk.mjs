@@ -110,6 +110,8 @@ const jobs = {
     assert(await t.seen(t.p.getByRole("button", { name: "Check Harper in" })).isDisabled(), "check-in waits for the count");
     await t.signIn("Noel"); await t.menu("Health"); await t.confirm(); await t.sees("Medicines to count"); await t.look("nurse"); await t.tap("Count", 1);
     await t.sees("Vitamin D"); await t.tap("Not brought", 1); await t.seen(t.p.getByRole("button", { name: "Count", exact: true })).last().click(); await t.look("count"); await t.tap("Save count"); await t.sees("Counted.");
+    // Going to another page closes an open count, so it can't be taken for someone else's.
+    await t.tap("Count"); await t.sees("Count for Riley R."); await t.p.goBack(); await t.p.waitForTimeout(400); assert.equal(await t.seen(t.p.getByText("Count for Riley R.")).count(), 0, "the count closes with its page"); await t.menu("Health");
     await t.tap("Given"); await t.p.waitForTimeout(400); await t.tap("Record one given"); await t.sees(/^Given once today/); await t.pick("All today"); await t.sees(/^Given \d/); await t.look("medicine-round");
     await t.tap("Open a health form"); await t.fill("Name or cabin", "Sky"); await t.tap("Whole health form"); await t.sees("No deep water swimming"); await t.tap("Correct", 1); await t.fill("Food needs", "No dairy"); await t.fill("Why is it changing?", "The parent told me."); await t.look("correct-form"); await t.tap("Save correction"); await t.sees(/^The parent told me\. /); await t.look("whole-form");
     await t.menu("Arrive"); await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tick(/photo ID$/); await t.tick(/^Antibiotic/); await t.look("going-home"); await t.tap("Save as returned"); await t.sees("Returned.");

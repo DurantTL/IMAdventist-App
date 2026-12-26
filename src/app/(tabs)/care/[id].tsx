@@ -9,10 +9,12 @@ import { Btn, Card, Cols, Field, Loaded, Row, Txt } from "@/ui/kit";
 import { Screen, Sheet } from "@/ui/shell";
 
 const words: Record<HealthField, string> = { allergies: "Allergies", food: "Food needs", limits: "Limits on activity", doNotGive: "Medicines camp should not give", tetanus: "Last tetanus shot", insurance: "Insurance", notes: "Other notes" };
-export default function FormPage() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Health information needs a second step."><Inside /></StepUp></StepIn>; }
-
-function Inside() {
+export default function FormPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Health information needs a second step."><Inside key={id} id={id} /></StepUp></StepIn>;
+}
+
+function Inside({ id }: { id: string }) {
   const form = useRead("camp", "form", { camperId: id });
   const [fix, setFix] = useState<{ field: HealthField; value: string } | null>(null);
   return (

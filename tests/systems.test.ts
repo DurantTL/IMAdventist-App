@@ -81,6 +81,15 @@ describe("events and clubs", () => {
     do { const p = await dana("feed", before ? { before } : {}); seen.push(...p.posts.map((x) => x.id)); before = p.olderThan ?? undefined; pages++; } while (before && pages < 20);
     expect(pages).toBeGreaterThan(1); expect(new Set(seen).size).toBe(seen.length);
   });
+  it("keeps a removed post, without its words, only while it has answers", async () => {
+    const morgan = as("morgan").events; const { spaces } = await morgan("feed", {}); const eventId = spaces[0]!.eventId;
+    await morgan("acceptConduct", { eventId, version: spaces[0]!.conductVersion });
+    const post = (body: string, parentId: string | null = null) => morgan("post", { eventId, body, topic: "GENERAL", parentId, rid: rid() }), find = async (id: string) => (await morgan("feed", {})).posts.find((p) => p.id === id);
+    await post("Bring a chair."); const id = (await morgan("feed", {})).posts.find((p) => p.body === "Bring a chair.")!.id;
+    await post("Will do.", id); await morgan("deletePost", { eventId, postId: id });
+    expect(await find(id)).toMatchObject({ state: "deleted", body: "", canReply: false, replies: [{ body: "Will do." }] });
+    await morgan("deletePost", { eventId, postId: (await find(id))!.replies[0]!.id }); expect(await find(id)).toBeUndefined();
+  });
   it("sends sign-ups that need the full form to the website", async () => {
     await expect(as("morgan").events("register", { eventId: "womens", people: [{ first: "Morgan", last: "Reed", adult: true }], lodgingId: null, rid: rid() })).rejects.toMatchObject({ status: 409, code: "USE_WEBSITE" });
   });

@@ -230,15 +230,17 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
 
     feed: (id, { eventId, topic, before }) => {
       const mine = spaces(id); const p = who(id);
-      const live = db.posts.filter((x) => !x.deleted && !x.hidden && !blocked(id).includes(x.by));
-      const view = (x: PostRow) => ({ id: x.id, author: author(x.by), isOwn: x.by === p.id, body: x.body, createdAt: new Date(x.at).toISOString(), state: "shown" as const, edited: x.edited });
+      const known = db.posts.filter((x) => !blocked(id).includes(x.by)), gone = (x: PostRow) => x.deleted || x.hidden;
+      // A removed post stays, without its words, while someone's answer to it is still there.
+      const live = known.filter((x) => !gone(x) || known.some((r) => r.parentId === x.id && !gone(r)));
+      const view = (x: PostRow) => ({ id: x.id, author: author(x.by), isOwn: x.by === p.id, body: gone(x) ? "" : x.body, createdAt: new Date(x.at).toISOString(), state: x.deleted ? "deleted" as const : x.hidden ? "hidden" as const : "shown" as const, edited: x.edited });
       const all = live.filter((x) => !x.parentId && mine.some((e) => e.id === x.eventId) && (!eventId || x.eventId === eventId) && (!topic || x.topic === topic)).sort((a, b) => b.at - a.at);
       const rest = all.filter((x) => !x.pinned), from = before ? rest.findIndex((x) => x.id === before) + 1 : 0, page = rest.slice(from, from + POSTS);
       return {
         spaces: mine.map((e) => ({ eventId: e.id, name: e.name, closesAt: new Date(Date.parse(e.endsAt) + 30 * D).toISOString(), paused: e.paused, conduct: CONDUCT, conductVersion: CONDUCT_VERSION, accepted: db.conduct[p.id] === CONDUCT_VERSION })),
         olderThan: from + POSTS < rest.length ? page.at(-1)!.id : null,
         posts: [...(before ? [] : all.filter((x) => x.pinned)), ...page]
-          .map((x) => ({ ...view(x), eventId: x.eventId, eventName: event(x.eventId).name, topic: x.topic, pinned: x.pinned, amens: x.amens.length, amen: x.amens.includes(p.id), reported: x.reports.some((r) => r.by === p.id), canReply: !event(x.eventId).paused, replies: live.filter((r) => r.parentId === x.id).sort((a, b) => a.at - b.at).map(view) })),
+          .map((x) => ({ ...view(x), eventId: x.eventId, eventName: event(x.eventId).name, topic: x.topic, pinned: x.pinned, amens: x.amens.length, amen: x.amens.includes(p.id), reported: x.reports.some((r) => r.by === p.id), canReply: !gone(x) && !event(x.eventId).paused, replies: live.filter((r) => r.parentId === x.id).sort((a, b) => a.at - b.at).map(view) })),
       };
     },
     acceptConduct: (id, { eventId, version }) => { space(id, eventId); if (version !== CONDUCT_VERSION) no("The community rules have changed. Read them again.", "CONFLICT", 409); db.conduct[id!] = version; return ok; },

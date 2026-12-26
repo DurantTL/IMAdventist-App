@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 import { newRid, useDo, useRead, useWaiting } from "@/data/app";
 import { CountMedicines } from "@/features/medicines";
@@ -19,6 +19,8 @@ function Inside() {
   const counted = useWaiting("countMedicines").map((w) => w.input.camperId);
   const [visit, setVisit] = useState(false);
   const [count, setCount] = useState<{ camperId: string; camper: string } | null>(null);
+  // A link can open another camper's page. A count left open on top of it could be taken for that camper.
+  useFocusEffect(useCallback(() => () => setCount(null), []));
   return (
     <Screen title="Health" detail="Only the nurse and camp director can open this.">
       <Cols>

@@ -206,7 +206,7 @@ function handlers(db: CampDb): Handlers<CampContract> {
       const when = clock(new Date(v.doneAt));
       if (m.time === AS_NEEDED) {
         if (v.status === "refused" || v.status === "missed") no("An as-needed medicine is only given.");
-        if (v.seen !== m.times) no("Someone else recorded this since you looked. Check before you give it.", "CONFLICT", 409);
+        if (v.seen !== m.times) no("One was already recorded since you looked. Check before you give another.", "CONFLICT", 409);
         m.times = Math.max(0, m.times + (v.status === "given" ? 1 : -1)); m.when = m.times ? when : ""; return ok;
       }
       if (v.status !== "due" && m.status !== "due") no(`Already recorded as ${m.status} today.`, "ALREADY_RECORDED", 409);
