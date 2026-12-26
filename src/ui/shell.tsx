@@ -1,14 +1,14 @@
 import { Image } from "expo-image";
 import { usePathname, useRouter, type Href } from "expo-router";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
+import { Animated, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, type ScrollViewProps, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queries, toast, useNoSignal, useRead, useStepWanted, useWaiting } from "@/data/app";
 import { useNotices } from "@/data/notices";
 import { useSession } from "@/data/session";
 import { Icon } from "./icons";
-import { Avatar, Badge, RoundBtn, Txt, s } from "./kit";
-import { useLayout, useLook } from "./theme";
+import { Avatar, Badge, RoundBtn, Txt, Typing, s } from "./kit";
+import { isWeb, useLayout, useLook } from "./theme";
 import { useWebPage } from "./web-page";
 import { sideOf, usePerson, type Tab } from "@/data/person";
 import { setPrefs, type Side } from "@/data/prefs";
@@ -59,6 +59,26 @@ export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) =>
 }
 const Logo = () => <View style={{ width: 40, height: 40, borderRadius: 11, backgroundColor: "#fff", padding: 3 }}><Image source={require("../../assets/images/logo.png")} style={{ flex: 1 }} contentFit="contain" accessible={false} /></View>;
 
+/* ---------- typing on a phone ---------- */
+/** Scrolls like any page, and brings the box someone is typing in, with the button under it, above the keyboard. */
+export function KeyScroll({ children, ...more }: ScrollViewProps) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null), at = useRef(0), tall = useRef(0);
+  const reveal = useCallback(() => {
+    const box = isWeb || !Keyboard.isVisible() ? null : TextInput.State.currentlyFocusedInput(), page = scroll.current?.getInnerViewRef();
+    // A box on another page or panel is not inside this one, and then nothing moves.
+    if (box && page) box.measureLayout(page, (_x, y, _w, h) => {
+      const low = y + h + 110 - tall.current, high = Math.max(0, y - 36);
+      if (at.current < low || at.current > high) scroll.current?.scrollTo({ y: Math.min(Math.max(low, 0), high), animated: true });
+    }, () => {});
+  }, []);
+  useEffect(() => { const up = Keyboard.addListener("keyboardDidShow", reveal); return () => up.remove(); }, [reveal]);
+  return (
+    <Typing.Provider value={reveal}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { at.current = e.nativeEvent.contentOffset.y; }} onLayout={(e) => { tall.current = e.nativeEvent.layout.height; reveal(); }} {...more}>{children}</ScrollView>
+    </Typing.Provider>
+  );
+}
+
 /* ---------- one screen ---------- */
 export function Screen({ title, detail, hero, children, foot, back, wide, plain, end, signingIn }: { title?: string; detail?: string; hero?: ReactNode; children: ReactNode; foot?: ReactNode; back?: boolean; wide?: boolean; plain?: boolean; end?: ReactNode; signingIn?: boolean }) {
   const { c } = useLook();
@@ -73,13 +93,13 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
       {back ? null : <SideSwitch />}
       <SignalNote />
       {plain ? <View style={[{ flex: 1 }, pad]}>{children}</View> : (
-        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { void refresh(); }} tintColor={c.green} />}>
+        <KeyScroll keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { void refresh(); }} tintColor={c.green} />}>
           {hero}
           <View style={[pad, { gap: 16, paddingTop: hero ? 4 : 18, width: "100%", maxWidth: wide ? undefined : l.maxWidth, alignSelf: "center" }]}>
             {title ? <View style={s.between}><View style={[s.flex, { gap: 3 }]}><Txt kind="h1">{title}</Txt>{detail ? <Txt soft>{detail}</Txt> : null}</View>{end}</View> : null}
             {children}
           </View>
-        </ScrollView>
+        </KeyScroll>
       )}
       {back ? <Toaster /> : null}
       {foot ? <View style={[pad, { paddingVertical: 10, backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.line, boxShadow: c.shadow }]}><View style={{ width: "100%", maxWidth: l.maxWidth, alignSelf: "center" }}>{foot}</View></View> : null}
@@ -161,7 +181,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
         <View accessibilityViewIsModal style={{ width: "100%", maxWidth: middle ? 540 : undefined, maxHeight: "88%", backgroundColor: c.bg, borderRadius: 28, ...(c.dark ? { borderWidth: 1, borderColor: c.edge } : {}), ...(middle ? {} : { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }), overflow: "hidden" }}>
           <View style={[s.between, { paddingLeft: 20, paddingRight: 12, paddingTop: 14, paddingBottom: 6 }]}><Txt kind="h2" style={s.flex}>{title}</Txt><RoundBtn icon="close" label="Close" onPress={onClose} /></View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 6, gap: 14, paddingBottom: 18 + (middle ? 0 : inset.bottom) }}>{children}</ScrollView>
+          <KeyScroll contentContainerStyle={{ padding: 18, paddingTop: 6, gap: 14, paddingBottom: 18 + (middle ? 0 : inset.bottom) }}>{children}</KeyScroll>
         </View>
         <Toaster />
       </KeyboardAvoidingView>

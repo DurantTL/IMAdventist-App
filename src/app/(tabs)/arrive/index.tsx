@@ -7,7 +7,7 @@ import { useCampers } from "@/features/camp-parts";
 import { StepIn } from "@/features/step-in";
 import { StepUp } from "@/features/step-up";
 import { Avatar, Badge, Card, Chips, Cols, Empty, Loaded, Meter, Pill, Row, Search, Txt } from "@/ui/kit";
-import { Screen } from "@/ui/shell";
+import { KeyScroll, Screen } from "@/ui/shell";
 import { useLayout, useLook } from "@/ui/theme";
 import { count } from "@/ui/when";
 
@@ -47,7 +47,7 @@ function Inside() {
     <Screen plain>
       <View style={{ flex: 1, flexDirection: "row", gap: 18 }}>
         <ScrollView style={{ width: 380, flexGrow: 0 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingVertical: 18 }}><Txt kind="h1">Arrive and leave</Txt>{lanes}</ScrollView>
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 18 }}>{pick ? <CheckPanel key={`${pick}-${mode}`} camperId={pick} onDone={() => setPick(null)} /> : <Card><Empty icon="check">Choose a camper to start.</Empty></Card>}</ScrollView>
+        <KeyScroll style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 18 }}>{pick ? <CheckPanel key={`${pick}-${mode}`} camperId={pick} onDone={() => setPick(null)} /> : <Card><Empty icon="check">Choose a camper to start.</Empty></Card>}</KeyScroll>
       </View>
     </Screen>
   );

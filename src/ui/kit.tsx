@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Children, useRef, useState, type ReactNode } from "react";
+import { Children, createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 import { explain } from "@/data/app";
@@ -129,14 +129,17 @@ export function Row({ title, detail, icon, lead, end, onPress, first, badge }: {
 }
 
 /* ---------- typing ---------- */
+/** Asks the page around a box to keep it in view while someone types. */
+export const Typing = createContext<() => void>(() => {});
 export function Field({ label, error, hint, area, ...input }: { label: string; error?: string | null; hint?: string; area?: boolean } & TextInputProps) {
   const { c, scale } = useLook();
   const [on, setOn] = useState(false);
+  const reveal = useContext(Typing);
   return (
     <View style={{ gap: 6 }}>
       <Txt kind="label">{label}</Txt>
       {hint ? <Txt kind="small" soft>{hint}</Txt> : null}
-      <TextInput keyboardAppearance={c.dark ? "dark" : "light"} accessibilityLabel={label} accessibilityHint={error ?? hint} multiline={area} placeholderTextColor={c.soft} maxFontSizeMultiplier={1.8} {...input} onFocus={(e) => { setOn(true); input.onFocus?.(e); }} onBlur={(e) => { setOn(false); input.onBlur?.(e); }}
+      <TextInput keyboardAppearance={c.dark ? "dark" : "light"} accessibilityLabel={label} accessibilityHint={error ?? hint} multiline={area} placeholderTextColor={c.soft} maxFontSizeMultiplier={1.8} {...input} onFocus={(e) => { setOn(true); reveal(); input.onFocus?.(e); }} onContentSizeChange={() => { if (on) reveal(); }} onBlur={(e) => { setOn(false); input.onBlur?.(e); }}
         style={[{ minHeight: area ? 96 : 50, borderWidth: on ? 2 : 1.5, borderColor: error ? c.red : on ? c.green : c.edge, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 11, fontFamily: font.regular, fontSize: 16 * scale, color: c.text, backgroundColor: c.card, textAlignVertical: area ? "top" : "center" }, input.style]} />
       {error ? <View accessibilityLiveRegion="polite"><Txt kind="small" color={c.dark ? c.redText : c.red} bold>{error}</Txt></View> : null}
     </View>
