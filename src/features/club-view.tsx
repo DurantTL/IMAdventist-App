@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { dropClubs, useDo, useRead } from "@/data/app";
-import { Btn, Card, IconDot, Loaded, Txt, s } from "@/ui/kit";
+import { Btn, Card, IconDot, Loaded, Txt } from "@/ui/kit";
 import { Screen } from "@/ui/shell";
 import { clock } from "@/ui/when";
 
@@ -47,10 +47,13 @@ export function ClubViewBar() {
   if (!until) return null;
   return (
     <Card tone="gold">
-      <View style={s.between}>
-        <Txt style={s.flex}>{`View only until ${clock(until)}`}</Txt>
-        <Btn small label="Start again" hint="Ends this view and gives a new two hours" busy={again.busy} onPress={() => again.run({})} />
-        <Btn small label="Stop viewing" busy={stop.busy} onPress={async () => { if (await stop.run({})) dropClubs(); }} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        {/* The buttons drop under the words when there is no room beside them. */}
+        <Txt style={{ flexGrow: 1, flexShrink: 1, flexBasis: 210 }}>{`View only until ${clock(until)}`}</Txt>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", flexShrink: 1, gap: 10 }}>
+          <Btn small label="Start again" hint="Ends this view and gives a new two hours" busy={again.busy} onPress={() => again.run({})} />
+          <Btn small label="Stop viewing" busy={stop.busy} onPress={async () => { if (await stop.run({})) dropClubs(); }} />
+        </View>
       </View>
     </Card>
   );

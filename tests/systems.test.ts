@@ -150,7 +150,7 @@ describe("leaders over many clubs", () => {
     const club = await as("jamie").events("areaClub", { clubId: "cedar-p" });
     expect(club.list).toHaveLength(club.members); expect(Object.keys(club.list[0]!).sort()).toEqual(["as", "id", "level", "name"]);
     expect(club.list.at(-1)).toMatchObject({ as: "staff", level: "" });
-    expect(club.next).toMatchObject({ name: "Honors Weekend", going: 5, status: "confirmed" });
+    expect(club.next).toMatchObject({ name: "Honors Weekend", going: 5, status: "submitted" });
     await expect(as("jamie").events("areaClub", { clubId: "oak-a" })).rejects.toMatchObject({ status: 404 });
   });
   it("see what is past due, and only a clubs administrator sees the reviewed mark", async () => {

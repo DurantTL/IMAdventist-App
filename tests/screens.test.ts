@@ -95,7 +95,7 @@ describe("a club with several teams", () => {
   it("shows the sign-up that is furthest along, and counts the people going", () => {
     const events = practiceEvents(), team = events.db.registrations.find((r) => r.id === "R-1043")!;
     const next = () => (events.run("jamie", "areaClub", { clubId: "cedar-p" }) as { next: { status: string; going: number } }).next;
-    events.db.registrations.push({ ...structuredClone(team), id: "R-2", status: "waitlisted" }); expect(next()).toMatchObject({ status: "confirmed", going: 5 });
+    team.status = "confirmed"; events.db.registrations.push({ ...structuredClone(team), id: "R-2", status: "waitlisted" }); expect(next()).toMatchObject({ status: "confirmed", going: 5 });
     team.status = "cancelled"; expect(next()).toMatchObject({ status: "waitlisted", going: 0 });
     team.status = "submitted"; expect(next()).toMatchObject({ status: "submitted", going: 5 });
   });

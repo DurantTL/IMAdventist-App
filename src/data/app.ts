@@ -239,10 +239,10 @@ export function useDo<S extends SystemName, K extends keyof Contracts[S] & strin
 export async function start() {
   if (practice) {
     const [e, c] = await Promise.all([keep.read<{ v: number; db: EventsDb }>("practice-events"), keep.read<{ v: number; day: string; db: CampDb }>("practice-camp")]);
-    if (e?.v === 6) practice.events.load(e.db);
+    if (e?.v === 7) practice.events.load(e.db);
     // Practice camp is always on arrival day, so yesterday's copy is dropped.
     if (c?.v === 4 && c.day === new Date().toDateString()) practice.camp.load(c.db);
-    practice.events.onChange((db) => { void keep.write("practice-events", { v: 6, db }); });
+    practice.events.onChange((db) => { void keep.write("practice-events", { v: 7, db }); });
     practice.camp.onChange((db) => { void keep.write("practice-camp", { v: 4, day: new Date().toDateString(), db }); });
   }
   outbox.load(JSON.parse(await sealed.getItem("waiting") ?? "[]") as Waiting[]);

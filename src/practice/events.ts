@@ -78,7 +78,9 @@ export function seedEvents() {
     events,
     registrations: [
       party("R-1042", "honors", "dana", "Riverton Pathfinders", ["Riley R.", "Quinn T.", "Rowan B.", "Emerson L.", "Harper V.", "Dana Sample"], "Dorm room", 2500, true, "Riverton church is billed"),
-      party("R-1043", "honors", "lee", "Cedar Hill Pathfinders", ["Ari P.", "Bo L.", "Cam R.", "Dee S.", "Lee Sample"], "Tent site", 2500, false),
+      // One club waits for an answer and one is on the waitlist, so each kind of sign-up shows on the Clubs pages.
+      { ...party("R-1043", "honors", "lee", "Cedar Hill Pathfinders", ["Ari P.", "Bo L.", "Cam R.", "Dee S.", "Lee Sample"], "Tent site", 2500, false), status: "submitted" as const },
+      { ...party("R-1046", "honors", "chris", "Maple Hollow Pathfinders", ["Fern A.", "Gray H.", "Indy C."], "Tent site", 2500, false), status: "waitlisted" as const },
       party("R-1044", "honors", "casey", "Casey Brooks", ["Casey Brooks"], "No lodging", 2500),
       party("R-1045", "honors", "alex", "Alex Placeholder", ["Alex Placeholder"], "Dorm room", 0),
     ],
