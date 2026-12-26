@@ -1,23 +1,31 @@
 import { Image } from "expo-image";
 import { usePathname, useRouter, type Href } from "expo-router";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Animated, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
+import { Animated, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, type ScrollViewProps, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queries, toast, useNoSignal, useRead, useStepWanted, useWaiting } from "@/data/app";
 import { useNotices } from "@/data/notices";
 import { useSession } from "@/data/session";
 import { Icon } from "./icons";
-import { Avatar, Badge, RoundBtn, Txt, s } from "./kit";
-import { useLayout, useLook } from "./theme";
+import { Avatar, Badge, RoundBtn, Txt, Typing, type Caret, s } from "./kit";
+import { isWeb, useLayout, useLook } from "./theme";
 import { useWebPage } from "./web-page";
 import { sideOf, usePerson, type Tab } from "@/data/person";
 import { setPrefs, type Side } from "@/data/prefs";
+
+/** An app window on an iPad has round close and resize buttons in its top corner. This says how far to stay from them, down or across. */
+const onPad = Platform.OS === "ios" && Platform.isPad;
+function useCorner(way: "vertical" | "horizontal") {
+  const clear = useSafeAreaInsets({ cornerAdaptation: way }), plain = useSafeAreaInsets();
+  return onPad ? clear : plain;
+}
 
 /* ---------- the menu: along the bottom, down the side as icons, or a full side menu ---------- */
 export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) => void }) {
   const { c } = useLook();
   const { nav } = useLayout();
   const inset = useSafeAreaInsets();
+  const { top } = useCorner("vertical");
   const { tabs, both } = usePerson();
   // A link can open a page on the other side. The menu follows it there.
   useEffect(() => { const side = sideOf(current); if (both && side) setPrefs({ side }); }, [current, both]);
@@ -37,9 +45,9 @@ export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) =>
   };
   if (nav === "bar") return <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: c.card, paddingBottom: Math.max(inset.bottom, 6), paddingTop: 5, borderTopWidth: 1, borderTopColor: c.line }}>{tabs.main.map(item)}</View>;
   return (
-    <View accessibilityRole="tablist" style={{ width: (side ? 232 : 92) + inset.left, paddingLeft: inset.left + (side ? 12 : 6), paddingRight: side ? 12 : 6, paddingTop: inset.top, backgroundColor: c.card, borderRightWidth: 1, borderRightColor: c.line }}>
+    <View accessibilityRole="tablist" style={{ width: (side ? 232 : 92) + inset.left, paddingLeft: inset.left + (side ? 12 : 6), paddingRight: side ? 12 : 6, paddingTop: top, backgroundColor: c.card, borderRightWidth: 1, borderRightColor: c.line }}>
       {/* One dark strip behind the whole status bar. An iPad colors its clock and date together, so half white and half dark hides one of them. */}
-      <View style={{ position: "absolute", top: 0, left: 0, right: -1, height: inset.top, backgroundColor: c.bar }} />
+      <View style={{ position: "absolute", top: 0, left: 0, right: -1, height: top, backgroundColor: c.bar }} />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: side ? "flex-start" : "center", gap: 10, minHeight: 66, paddingLeft: side ? 6 : 0 }}><Logo />{side ? <Txt kind="h3" style={{ fontSize: 18 }}>IMAdventist</Txt> : null}</View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: side ? 3 : 5, paddingBottom: inset.bottom + 12, alignItems: side ? "stretch" : "center" }}>
         {tabs.main.map(item)}
@@ -50,6 +58,48 @@ export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) =>
   );
 }
 const Logo = () => <View style={{ width: 40, height: 40, borderRadius: 11, backgroundColor: "#fff", padding: 3 }}><Image source={require("../../assets/images/logo.png")} style={{ flex: 1 }} contentFit="contain" accessible={false} /></View>;
+
+/* ---------- typing on a phone ---------- */
+/** The page or panel whose box was tapped last. A page under an open panel hears the keyboard too, and must stay where it is. */
+let typingIn: object | null = null;
+
+/** Scrolls like any page, and brings the box someone is typing in, with the button under it, above the keyboard. */
+export function KeyScroll({ children, ...more }: ScrollViewProps) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null), at = useRef(0), tall = useRef(0), typing = useRef<Caret>("start");
+  const soon = useRef<ReturnType<typeof setTimeout>>(undefined), going = useRef({ to: 0, until: 0 });
+  const look = useCallback(() => {
+    const box = isWeb || typingIn !== scroll || !Keyboard.isVisible() ? null : TextInput.State.currentlyFocusedInput(), page = scroll.current?.getInnerViewRef();
+    if (box && page) box.measureLayout(page, (_x, y, _w, h) => {
+      // While the page is still moving, judge from where it will stop.
+      const from = Date.now() < going.current.until ? going.current.to : at.current;
+      const go = (to: number) => { going.current = { to, until: Date.now() + 400 }; scroll.current?.scrollTo({ y: to, animated: true }); };
+      const high = Math.max(0, y - 36);
+      if (h + 60 > tall.current && typing.current !== "start") {
+        // Longer than the space there is: follow the last line as it grows, and leave someone alone who is changing the middle.
+        const last = y + h + 24 - tall.current;
+        if (typing.current === "end" && from < last) go(last);
+        return;
+      }
+      const low = y + h + 110 - tall.current;
+      if (from < low || from > high) go(Math.min(Math.max(low, 0), high));
+    }, () => {});
+  }, []);
+  // Moving from one box to the next sends several signs at once, the first of them about the old box. One look after the last is enough.
+  const reveal = useCallback(() => { clearTimeout(soon.current); soon.current = setTimeout(look, 60); }, [look]);
+  useEffect(() => () => clearTimeout(soon.current), []);
+  const asked = useCallback((caret: Caret) => { typingIn = scroll; typing.current = caret; reveal(); }, [reveal]);
+  useEffect(() => { const up = Keyboard.addListener("keyboardDidShow", reveal); return () => up.remove(); }, [reveal]);
+  return (
+    <Typing.Provider value={asked}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { at.current = e.nativeEvent.contentOffset.y; }} onLayout={(e) => {
+        const { height } = e.nativeEvent.layout, less = height < tall.current;
+        tall.current = height;
+        // Less room can hide the box. More room, as when the keyboard closes, can't.
+        if (less) reveal();
+      }} {...more}>{children}</ScrollView>
+    </Typing.Provider>
+  );
+}
 
 /* ---------- one screen ---------- */
 export function Screen({ title, detail, hero, children, foot, back, wide, plain, end, signingIn }: { title?: string; detail?: string; hero?: ReactNode; children: ReactNode; foot?: ReactNode; back?: boolean; wide?: boolean; plain?: boolean; end?: ReactNode; signingIn?: boolean }) {
@@ -65,13 +115,13 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
       {back ? null : <SideSwitch />}
       <SignalNote />
       {plain ? <View style={[{ flex: 1 }, pad]}>{children}</View> : (
-        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { void refresh(); }} tintColor={c.green} />}>
+        <KeyScroll keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { void refresh(); }} tintColor={c.green} />}>
           {hero}
           <View style={[pad, { gap: 16, paddingTop: hero ? 4 : 18, width: "100%", maxWidth: wide ? undefined : l.maxWidth, alignSelf: "center" }]}>
             {title ? <View style={s.between}><View style={[s.flex, { gap: 3 }]}><Txt kind="h1">{title}</Txt>{detail ? <Txt soft>{detail}</Txt> : null}</View>{end}</View> : null}
             {children}
           </View>
-        </ScrollView>
+        </KeyScroll>
       )}
       {back ? <Toaster /> : null}
       {foot ? <View style={[pad, { paddingVertical: 10, backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.line, boxShadow: c.shadow }]}><View style={{ width: "100%", maxWidth: l.maxWidth, alignSelf: "center" }}>{foot}</View></View> : null}
@@ -83,6 +133,7 @@ function TopBar({ back, signingIn }: { back?: boolean; signingIn?: boolean }) {
   const { c } = useLook();
   const l = useLayout();
   const inset = useSafeAreaInsets();
+  const { left } = useCorner("horizontal");
   const router = useRouter();
   const path = usePathname();
   const session = useSession();
@@ -90,7 +141,7 @@ function TopBar({ back, signingIn }: { back?: boolean; signingIn?: boolean }) {
   const [, tab, ...inside] = path.split("/");
   const goBack = () => { if (router.canGoBack()) router.back(); else router.replace((inside.length ? `/${tab}` : "/") as Href); };
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: c.bar, paddingTop: inset.top + (l.short ? 4 : 9), paddingBottom: l.short ? 4 : 9, paddingLeft: 13 + (l.nav === "bar" ? inset.left : 0), paddingRight: 13 + inset.right }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: c.bar, paddingTop: inset.top + (l.short ? 4 : 9), paddingBottom: l.short ? 4 : 9, paddingLeft: 13 + (l.nav === "bar" ? left : 0), paddingRight: 13 + inset.right }}>
       {back || inside.length ? <RoundBtn icon="back" label="Back" color="#fff" bg="rgba(255,255,255,0.14)" onPress={goBack} /> : l.nav === "bar" ? <Logo /> : null}
       <View style={{ flex: 1 }} />
       {session ? (
@@ -150,9 +201,9 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     <Modal visible={open && !covered} transparent animationType={middle ? "fade" : "slide"} onRequestClose={onClose} supportedOrientations={["portrait", "landscape"]} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: middle ? "center" : "flex-end", alignItems: "center", backgroundColor: "rgba(0,20,33,0.55)" }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
-        <View accessibilityViewIsModal style={{ width: "100%", maxWidth: middle ? 540 : undefined, maxHeight: "88%", backgroundColor: c.bg, borderRadius: 28, ...(middle ? {} : { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }), overflow: "hidden" }}>
+        <View accessibilityViewIsModal style={{ width: "100%", maxWidth: middle ? 540 : undefined, maxHeight: "88%", backgroundColor: c.bg, borderRadius: 28, ...(c.dark ? { borderWidth: 1, borderColor: c.edge } : {}), ...(middle ? {} : { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }), overflow: "hidden" }}>
           <View style={[s.between, { paddingLeft: 20, paddingRight: 12, paddingTop: 14, paddingBottom: 6 }]}><Txt kind="h2" style={s.flex}>{title}</Txt><RoundBtn icon="close" label="Close" onPress={onClose} /></View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 6, gap: 14, paddingBottom: 18 + (middle ? 0 : inset.bottom) }}>{children}</ScrollView>
+          <KeyScroll contentContainerStyle={{ padding: 18, paddingTop: 6, gap: 14, paddingBottom: 18 + (middle ? 0 : inset.bottom) }}>{children}</KeyScroll>
         </View>
         <Toaster />
       </KeyboardAvoidingView>
