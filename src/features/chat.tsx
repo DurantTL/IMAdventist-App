@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { FlatList, Pressable, TextInput, View } from "react-native";
 import { reactions, type Message } from "@/contract/events";
-import { newRid, useDo, useRead, useWaiting } from "@/data/app";
+import { newRid, useChat, useDo, useWaiting } from "@/data/app";
 import { ReportSheet, type Reported } from "@/features/report";
 import { Avatar, Btn, Chips, Loaded, Pill, RoundBtn, Txt, s } from "@/ui/kit";
 import { Icon } from "@/ui/icons";
@@ -15,7 +15,7 @@ const faceNames = { like: "Like", love: "Love", pray: "Praying", laugh: "Laugh",
 export function Chat({ groupId, onLeft }: { groupId: string; onLeft: () => void }) {
   const { c, scale } = useLook();
   const { gutter } = useLayout();
-  const talk = useRead("events", "conversation", { groupId }, { every: 6_000 });
+  const { chat, newest, messages } = useChat(groupId);
   const send = useDo("events", "send", { label: "Chat message" });
   const waiting = useWaiting("send").filter((w) => w.input.groupId === groupId);
   const [text, setText] = useState("");
@@ -24,9 +24,8 @@ export function Chat({ groupId, onLeft }: { groupId: string; onLeft: () => void 
   const [report, setReport] = useState<Reported | null>(null);
   const [settings, setSettings] = useState(false);
   const list = useRef<FlatList<Message>>(null);
-  if (!talk.data) return <View style={{ padding: 16 }}><Loaded from={talk}>{() => null}</Loaded></View>;
-  const { group, me, messages, memberCount } = talk.data;
-  const pinned = messages.filter((m) => m.pinned);
+  if (!newest) return <View style={{ padding: 16 }}><Loaded from={chat}>{() => null}</Loaded></View>;
+  const { group, me, memberCount, pinned } = newest;
   const go = async () => {
     const body = text.trim();
     if (!body) return;
@@ -34,6 +33,7 @@ export function Chat({ groupId, onLeft }: { groupId: string; onLeft: () => void 
     if (await send.run({ groupId, body, replyToId: answer?.id ?? null, rid: newRid() })) setAnswer(null); else setText(body);
   };
   const why = me.readOnly ? "You can read this group as a parent. Only members post." : me.waiting ? "Posting waits until at least three members can use this group, including an adult." : group.closed ? "This group is closed." : group.announcementsOnly && !me.admin ? "Only group admins post here." : null;
+  const older = () => { if (chat.hasNextPage && !chat.isFetchingNextPage) void chat.fetchNextPage(); };
   const newestFirst = [...messages].reverse();
   return (
     <View style={{ flex: 1 }}>
@@ -44,6 +44,8 @@ export function Chat({ groupId, onLeft }: { groupId: string; onLeft: () => void 
       {group.hasMinors ? <Note icon="shield" text="This group includes members under 18. Their parents can read it." /> : null}
       {pinned.map((m) => <Note key={m.id} icon="star" text={`${m.author.name}: ${m.body}`} />)}
       <FlatList ref={list} inverted data={newestFirst} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: gutter, gap: 12 }} keyboardShouldPersistTaps="handled"
+        onEndReachedThreshold={0.5} onEndReached={() => { if (!chat.isFetchNextPageError) older(); }}
+        ListFooterComponent={chat.hasNextPage ? <View style={{ alignItems: "center", gap: 6, marginBottom: 8 }}>{chat.isFetchNextPageError ? <Txt kind="small" soft center>Older messages did not load.</Txt> : null}<Btn small label="Show older messages" busy={chat.isFetchingNextPage} onPress={older} /></View> : undefined}
         ListHeaderComponent={waiting.length ? <View style={{ gap: 8, marginBottom: 8 }}>{waiting.map((w) => <View key={w.id} style={{ alignSelf: "flex-end", maxWidth: "84%", backgroundColor: c.goldSoft, borderRadius: 20, padding: 13, gap: 5 }}><Txt>{String(w.input.body)}</Txt><Txt kind="small" color={c.goldText}>Waiting to send</Txt></View>)}</View> : undefined}
         renderItem={({ item: m, index }) => {
           const day = shortDay(m.createdAt), before = newestFirst[index + 1];

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { campContract } from "@/contract/camp";
 import { Refusal } from "@/contract/core";
 import { eventsContract } from "@/contract/events";
-import { httpCaller, NoSignal } from "@/data/http";
+import { httpCaller, NoSignal, waitFor } from "@/data/http";
 import { mockServer } from "../tools/mock-server";
 import { contractDoc } from "../tools/write-contract";
 
@@ -19,7 +19,8 @@ const as = (id: string | null) => {
 };
 let n = 0;
 const rid = () => `test-rid-${++n}`;
-const signature = { name: "Morgan Reed", drawing: "" };
+const signature = { name: "Morgan Reed" };
+const doneAt = new Date().toISOString();
 
 describe("events and clubs", () => {
   it("shows events without signing in, and nothing private", async () => {
@@ -39,6 +40,13 @@ describe("events and clubs", () => {
     const dana = as("dana").events; const id = rid();
     for (let i = 0; i < 3; i++) await dana("send", { groupId: "lounge", body: "We have a canopy.", replyToId: null, rid: id });
     expect((await dana("conversation", { groupId: "lounge" })).messages.filter((m) => m.body === "We have a canopy.")).toHaveLength(1);
+  });
+  it("marks a group read only when told, and never backwards", async () => {
+    const dana = as("dana").events; const unread = async () => (await dana("groups", {})).groups.find((g) => g.id === "lounge")!.unread;
+    const page = await dana("conversation", { groupId: "lounge" }); expect(await unread()).toBeGreaterThan(0);
+    await dana("readGroup", { groupId: "lounge", messageId: page.messages.at(-1)!.id }); expect(await unread()).toBe(0);
+    await dana("readGroup", { groupId: "lounge", messageId: page.messages[0]!.id }); expect(await unread()).toBe(0);
+    const back = await dana("conversation", { groupId: "lounge", before: page.olderThan! }); expect(back.messages.some((m) => m.pinned)).toBe(false); expect(back.pinned).toEqual(page.pinned); expect(page.pinned).toHaveLength(1);
   });
   it("lets a parent read their teen’s group and not post", async () => {
     const morgan = as("morgan").events;
@@ -61,14 +69,46 @@ describe("events and clubs", () => {
   });
   it("hides a blocked person’s posts", async () => {
     const dana = as("dana").events;
-    await dana("block", { personId: "casey", on: true });
-    expect((await dana("feed", {})).posts.some((p) => p.author.id === "casey")).toBe(false);
+    const feed = async () => (await dana("feed", {})).posts;
+    const theirs = (await feed()).find((p) => !p.isOwn && p.state === "shown")!;
+    await dana("block", { from: { kind: "post", eventId: theirs.eventId, postId: theirs.id } });
+    expect((await feed()).some((p) => p.author.name === theirs.author.name)).toBe(false);
+    const { people } = await dana("blocks", {}); expect(people).toMatchObject([{ name: theirs.author.name }]);
+    await dana("unblock", { blockId: people[0]!.id }); expect((await feed()).some((p) => p.id === theirs.id)).toBe(true);
+  });
+  it("pages back through posts, with none missing or twice", async () => {
+    const dana = as("dana").events; const seen: string[] = []; let before: string | undefined, pages = 0;
+    do { const p = await dana("feed", before ? { before } : {}); seen.push(...p.posts.map((x) => x.id)); before = p.olderThan ?? undefined; pages++; } while (before && pages < 20);
+    expect(pages).toBeGreaterThan(1); expect(new Set(seen).size).toBe(seen.length);
+  });
+  it("keeps a removed post, without its words, only while it has answers", async () => {
+    const morgan = as("morgan").events; const { spaces } = await morgan("feed", {}); const eventId = spaces[0]!.eventId;
+    await morgan("acceptConduct", { eventId, version: spaces[0]!.conductVersion });
+    const post = (body: string, parentId: string | null = null) => morgan("post", { eventId, body, topic: "GENERAL", parentId, rid: rid() }), find = async (id: string) => (await morgan("feed", {})).posts.find((p) => p.id === id);
+    await post("Bring a chair."); const id = (await morgan("feed", {})).posts.find((p) => p.body === "Bring a chair.")!.id;
+    await post("Will do.", id); await morgan("deletePost", { eventId, postId: id });
+    expect(await find(id)).toMatchObject({ state: "deleted", body: "", canReply: false, replies: [{ body: "Will do." }] });
+    await morgan("deletePost", { eventId, postId: (await find(id))!.replies[0]!.id }); expect(await find(id)).toBeUndefined();
+  });
+  it("sends sign-ups that need the full form to the website", async () => {
+    await expect(as("morgan").events("register", { eventId: "womens", people: [{ first: "Morgan", last: "Reed", adult: true }], lodgingId: null, rid: rid() })).rejects.toMatchObject({ status: 409, code: "USE_WEBSITE" });
+  });
+  it("turns down attendance based on an old list", async () => {
+    const dana = as("dana").events; const club = (await dana("club", {})).clubs[0]!;
+    const save = (version: number) => dana("attendance", { clubId: club.id, day: "2027-01-02", version, members: club.members.map((m, i) => ({ id: m.id, present: i === 0 })), rid: rid() });
+    await save(club.attendanceVersion); await expect(save(club.attendanceVersion)).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
+    expect((await dana("club", {})).clubs[0]!.members.filter((m) => m.present)).toHaveLength(1);
+  });
+  it("marks only the alerts it was told about", async () => {
+    const dana = as("dana").events; const fresh = (await dana("notices", {})).notices.filter((x) => !x.read); expect(fresh.length).toBeGreaterThan(0);
+    await dana("readNotices", { ids: [fresh[0]!.id] }); expect((await dana("notices", {})).notices.filter((x) => !x.read)).toHaveLength(fresh.length - 1);
   });
   it("keeps teens out of event communities", async () => { expect((await as("jo").events("feed", {})).spaces).toEqual([]); });
   it("checks people in from a pass, once", async () => {
     const desk = as("taylor").events;
     expect(await desk("deskCheckIn", { eventId: "honors", pass: "IMA:R-1042-1", rid: rid() })).toEqual({ names: ["Riley R."], already: false });
     expect(await desk("deskCheckIn", { eventId: "honors", pass: "IMA:R-1042-1", rid: rid() })).toMatchObject({ already: true });
+    expect(JSON.stringify(await desk("desk", { eventId: "honors" }))).not.toMatch(/IMA:|Cents/);
     await expect(desk("deskCheckIn", { eventId: "honors", pass: "nonsense", rid: rid() })).rejects.toThrow(/not for this event/);
   });
 });
@@ -112,7 +152,7 @@ describe("leaders over many clubs", () => {
     for (const id of ["jamie", "blair", "skyler"]) expect(await as(id).events("clubView", {}), id).toEqual({ needed: false, until: null });
     for (const id of ["dana", "jamie", "sam"]) await expect(as(id).events("startClubView", {}), id).rejects.toMatchObject({ status: 403 });
   });
-  it("change nothing in a club", async () => { await expect(as("reese").events("attendance", { clubId: "cedar-p", day: "2027-01-02", present: [], rid: rid() })).rejects.toMatchObject({ status: 403 }); });
+  it("change nothing in a club", async () => { await expect(as("reese").events("attendance", { clubId: "cedar-p", day: "2027-01-02", version: 0, members: [], rid: rid() })).rejects.toMatchObject({ status: 403 }); });
   it("check people in only for their own events", async () => {
     const desks = async (id: string) => (await as(id).events("desks", {})).events.map((e) => e.id);
     expect(await desks("taylor")).toEqual(["honors", "womens", "campmeeting"]); expect(await desks("reese")).toEqual(["honors", "womens"]);
@@ -131,42 +171,74 @@ describe("camp", () => {
   const no4 = [false, false, false, false];
   it("gives each job only what it needs", async () => {
     const get = async (who: string) => (await as(who).camp("campers", {})).campers.find((c) => c.id === "riley")!;
-    expect((await get("noel")).care?.allergies).toBe("Peanuts");
-    expect((await get("pat")).medicines).toBe(0);
+    expect((await get("noel")).care?.allergies).toBe("Peanuts"); expect((await get("noel")).medicines).toEqual({ toCount: 1, toReturn: 0 });
+    expect(await get("pat")).toMatchObject({ medicines: null, pickup: null });
     expect((await get("kim")).care).toBeNull();
     await expect(as("kim").camp("round", {})).rejects.toMatchObject({ status: 403 });
     await expect(as("pat").camp("arrival", { camperId: "riley" })).rejects.toMatchObject({ status: 403 });
     await expect(as("dana").camp("campers", {})).rejects.toMatchObject({ status: 403 });
-    await expect(as("dana").camp("health", { childId: "riley" })).rejects.toMatchObject({ status: 404 });
+    await expect(as("dana").camp("form", { camperId: "riley" })).rejects.toMatchObject({ status: 403 });
   });
-  it("tells the nurse to count medicines the office could not see", async () => {
-    const office = as("kim").camp; const nurse = as("noel").camp;
-    await expect(office("checkIn", { camperId: "harper", filledIn: {}, counts: null, screening: [true, false, false, false], note: "", signature, rid: rid() })).rejects.toThrow(/Write down/);
-    await office("checkIn", { camperId: "harper", filledIn: {}, counts: null, screening: no4, note: "", signature, rid: rid() });
-    expect((await nurse("care", {})).uncounted).toMatchObject([{ camperId: "harper" }]);
-    await nurse("countMedicines", { camperId: "harper", counts: { m2: 7, m3: 0 }, rid: rid() });
-    const care = await nurse("care", {});
-    expect(care.uncounted).toEqual([]); expect(care.notBrought).toMatchObject([{ medicine: "Inhaler" }]);
+  it("waits for the medicine count before check-in, whoever asks", async () => {
+    const office = as("kim").camp; const nurse = as("noel").camp; const base = { camperId: "harper", filledIn: {}, note: "", signature, doneAt };
+    await expect(office("checkIn", { ...base, screening: no4, rid: rid() })).rejects.toThrow(/counts the medicines first/);
+    await expect(nurse("checkIn", { ...base, screening: no4, rid: rid() })).rejects.toThrow(/counts the medicines first/);
+    expect((await nurse("care", {})).uncounted.map((k) => k.camperId)).toContain("harper");
+    await expect(nurse("countMedicines", { camperId: "harper", counts: { m2: 7 }, rid: rid(), doneAt })).rejects.toThrow(/Count each/);
+    await nurse("countMedicines", { camperId: "harper", counts: { m2: 7, m3: 0 }, rid: rid(), doneAt });
+    await expect(office("checkIn", { ...base, screening: [true, false, false, false], rid: rid() })).rejects.toThrow(/Write down/);
+    await office("checkIn", { ...base, screening: no4, rid: rid() });
+    expect((await nurse("care", {})).notBrought).toMatchObject([{ medicine: "Inhaler" }]);
   });
-  it("records a dose once, even from two tablets", async () => {
-    await as("noel").camp("recordDose", { doseId: "m4", status: "given", rid: rid() });
-    await expect(as("sam").camp("recordDose", { doseId: "m4", status: "given", rid: rid() })).rejects.toMatchObject({ code: "ALREADY_RECORDED" });
+  it("records a planned dose once, even from two tablets, and only for today", async () => {
+    const { day } = await as("noel").camp("round", {}); const dose = { doseId: "m4", seen: 0, status: "given" as const, doneAt };
+    await expect(as("noel").camp("recordDose", { ...dose, day: "2020-01-01", rid: rid() })).rejects.toThrow(/another day/);
+    await as("noel").camp("recordDose", { ...dose, day, rid: rid() });
+    await expect(as("sam").camp("recordDose", { ...dose, day, rid: rid() })).rejects.toMatchObject({ code: "ALREADY_RECORDED" });
   });
-  it("releases a camper only to the pickup list, with medicines returned", async () => {
-    const nurse = as("noel").camp; const base = { camperId: "nova", idChecked: true as const, signature };
-    await expect(nurse("checkOut", { ...base, who: "A stranger", returned: ["m4"], rid: rid() })).rejects.toThrow(/not on the pickup list/);
-    await expect(nurse("checkOut", { ...base, who: "Sample parent of Nova", returned: [], rid: rid() })).rejects.toThrow(/returns the medicines/);
-    await nurse("checkOut", { ...base, who: "Sample parent of Nova", returned: ["m4"], rid: rid() });
+  it("gives an as-needed medicine more than once, but not twice from the same look", async () => {
+    const nurse = as("noel").camp; const { day } = await nurse("round", {}); const dose = { doseId: "m5", day, status: "given" as const, doneAt };
+    const given = async () => (await nurse("round", {})).doses.find((d) => d.id === "m5"), at = (h: number) => new Date(new Date().setHours(h, 15)).toISOString();
+    await nurse("recordDose", { ...dose, doneAt: at(9), seen: 0, rid: rid() });
+    await expect(as("sam").camp("recordDose", { ...dose, seen: 0, rid: rid() })).rejects.toMatchObject({ code: "CONFLICT" });
+    await nurse("recordDose", { ...dose, doneAt: at(14), seen: 1, rid: rid() }); expect(await given()).toMatchObject({ asNeeded: true, givenToday: 2, status: "due", when: "2:15 PM" });
+    await nurse("recordDose", { ...dose, doneAt: at(16), status: "due", seen: 2, rid: rid() }); expect(await given()).toMatchObject({ givenToday: 1, when: "9:15 AM" });
+  });
+  it("releases a camper only to the pickup list, after medicines go back", async () => {
+    const nurse = as("noel").camp, office = as("kim").camp; const base = { camperId: "nova", idChecked: true as const, signature, doneAt };
+    await expect(office("checkOut", { ...base, who: "A stranger", rid: rid() })).rejects.toThrow(/not on the pickup list/);
+    await expect(office("checkOut", { ...base, who: "Sample parent of Nova", rid: rid() })).rejects.toThrow(/returns the medicines/);
+    await expect(office("returnMedicines", { camperId: "nova", medicineIds: ["m4"], rid: rid(), doneAt })).rejects.toMatchObject({ status: 403 });
+    await nurse("returnMedicines", { camperId: "nova", medicineIds: ["m4"], rid: rid(), doneAt });
+    await office("checkOut", { ...base, who: "Sample parent of Nova", rid: rid() });
     expect((await nurse("campers", {})).campers.find((c) => c.id === "nova")).toMatchObject({ status: "home", leftWith: "Sample parent of Nova" });
   });
+  it("adds a medicine that was not on the form", async () => {
+    const nurse = as("noel").camp; const add = { camperId: "avery", name: "Eye drops", dose: "1 drop", time: "9:00 PM", brought: 1, rid: rid(), doneAt };
+    await expect(as("kim").camp("addMedicine", add)).rejects.toMatchObject({ status: 403 });
+    await nurse("addMedicine", add); await nurse("addMedicine", add);
+    expect((await nurse("round", {})).doses.filter((d) => d.medicine === "Eye drops")).toHaveLength(1);
+  });
+  it("opens the whole form to the nurse only, and a correction says who and why", async () => {
+    await expect(as("pat").camp("form", { camperId: "sky" })).rejects.toMatchObject({ status: 403 });
+    const nurse = as("noel").camp; await expect(nurse("correctForm", { camperId: "sky", field: "food", value: "No dairy", why: "" })).rejects.toThrow(/Say why/);
+    await nurse("correctForm", { camperId: "sky", field: "food", value: "No dairy", why: "The parent told me." });
+    expect(await nurse("form", { camperId: "sky" })).toMatchObject({ form: { food: "No dairy" }, corrections: [{ field: "food", why: "The parent told me." }] });
+  });
+  it("takes an incident about a visitor, and a note from any staff member", async () => {
+    await as("pat").camp("incident", { kind: "injury", camperId: null, what: "A visitor tripped on the dock.", done: "Gave first aid", rid: rid(), doneAt });
+    await as("pat").camp("behaviorNote", { camperId: "sky", text: "Helped a new camper settle in.", rid: rid(), doneAt });
+    await expect(as("morgan").camp("behaviorNote", { camperId: "riley", text: "Not staff at all.", rid: rid(), doneAt })).rejects.toMatchObject({ status: 403 });
+  });
   it("shares a photo only when every child in it has a yes", async () => {
+    await expect(as("morgan").camp("setPhotos", { childId: "riley", choice: "yes", version: 0 })).rejects.toMatchObject({ code: "CONFLICT" });
     const seen = (await as("morgan").camp("photos", {})).photos.map((p) => p.id);
     expect(seen).toEqual(["ph1", "ph2"]);
-    await as("morgan").camp("setPhotos", { childId: "riley", choice: "no" });
+    await as("morgan").camp("setPhotos", { childId: "riley", choice: "no", version: 1 });
     expect((await as("morgan").camp("photos", {})).photos).toEqual([]);
   });
   it("joins the waitlist when a week is full", async () => {
-    expect(await as("morgan").camp("signUp", { childId: null, first: "Sample", last: "Child", age: 11, village: "female", weekId: "jr2", rid: rid() })).toMatchObject({ waitlisted: true });
+    expect(await as("morgan").camp("signUp", { childId: null, first: "Sample", last: "Child", birthDate: `${new Date().getFullYear() - 12}-12-31`, village: "female", weekId: "jr2", rid: rid() })).toMatchObject({ waitlisted: true });
   });
 });
 
@@ -176,6 +248,15 @@ describe("the live client", () => {
     expect((await refused(403)("info", {})).weeks.length).toBeGreaterThan(0);
     await expect(refused(403)("children", {})).rejects.toMatchObject({ code: "NO_ACCOUNT" });
     await expect(refused(500)("info", {})).rejects.toMatchObject({ status: 500 });
+  });
+  it("reads words it does not know yet, and how long to wait", async () => {
+    const say = (status: number, body: unknown, headers = {}) => { vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status, headers })); return httpCaller(eventsContract, { baseUrl: "https://x.test", token: async () => "dana", renew: async () => false }); };
+    try {
+      const me = { id: "d", name: "D", email: "", phone: "", roles: ["director", "somethingNew"], roleText: "", history: [] };
+      expect((await say(200, me)("me", {})).roles).toEqual(["director"]);
+      await expect(say(429, {}, { "retry-after": "30" })("me", {})).rejects.toMatchObject({ code: "RATE_LIMITED", retryAfter: 30 });
+    } finally { vi.unstubAllGlobals(); }
+    expect(waitFor("nonsense")).toBe(0); expect(waitFor("999999")).toBe(3600); expect(waitFor(new Date(60_000).toUTCString(), 0)).toBe(60);
   });
   it("tells no signal apart from a no", async () => {
     const call = httpCaller(eventsContract, { baseUrl: "http://127.0.0.1:1", token: async () => "dana", renew: async () => false });

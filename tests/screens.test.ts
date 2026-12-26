@@ -4,10 +4,13 @@ import type { Area } from "@/config";
 import { people } from "@/practice/accounts";
 import { practiceCamp } from "@/practice/camp";
 import { practiceEvents } from "@/practice/events";
-import { linkOpen } from "@/data/areas";
+import { closeOp, groupOpen, linkOpen, reopenAll } from "@/data/areas";
+import { ageOn, birthDay } from "@/ui/when";
 import { tabsFor } from "@/data/person";
 import { layoutFor, palettes } from "@/ui/theme";
-import { maySave } from "@/data/app";
+import { joinPages, maySave } from "@/data/app";
+import { staysOff, type Contract } from "@/contract/core";
+import { campContract } from "@/contract/camp";
 vi.mock("react-native", () => ({ Platform: { OS: "web" }, AppState: { currentState: "active", addEventListener: () => {} }, useWindowDimensions: () => ({ width: 1, height: 1 }) }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: {} }));
 vi.mock("@react-native-community/netinfo", () => ({ default: {} }));
@@ -38,6 +41,21 @@ describe("the menu", () => {
   });
   it("closes an area a release has not opened", () => { const t = tabsFor(["director"], null, false, false, new Set(["events", "community"])); expect([...t.main, ...t.more].map((x) => x.id)).toEqual(["index", "events", "community", "me"]); });
 });
+describe("a part a system has not turned on", () => {
+  it("is hidden once everything it asks for is off, and tried again at the next sign-in", () => {
+    closeOp("feed"); expect(groupOpen("community")).toBe(true); closeOp("groups"); expect(groupOpen("community")).toBe(false); expect(groupOpen("events")).toBe(true);
+    reopenAll(); expect(groupOpen("community")).toBe(true);
+  });
+  it("hides Health when camp turns its health tools off", () => { const t = tabsFor([], "nurse", false, false, undefined, "camp", true); expect([...t.main, ...t.more].map((x) => x.id)).not.toContain("care"); });
+});
+describe("a birth date", () => {
+  it("is read the way people type it, and nothing else", () => {
+    const now = new Date(2026, 11, 26);
+    for (const t of ["6/30/2015", "06-30-2015", "2015-06-30", " 6/30/2015 "]) expect(birthDay(t, now), t).toBe("2015-06-30");
+    for (const t of ["", "30/6/2015", "2/30/2015", "6/30/15", "6/30/2027", "6/30/1800"]) expect(birthDay(t, now), t).toBe("");
+    expect(ageOn("2015-06-30", "2026-06-29")).toBe(10); expect(ageOn("2015-06-30", "2026-06-30")).toBe(11);
+  });
+});
 describe("sizes", () => {
   it("follows the window, not the device", () => {
     expect(layoutFor(390, 844)).toMatchObject({ nav: "bar", wide: false }); expect(layoutFor(844, 390)).toMatchObject({ nav: "rail", short: true });
@@ -52,15 +70,32 @@ describe("colors", () => {
 });
 describe("what is saved on the device", () => {
   it("leaves out health information and rosters", () => {
-    for (const [s, n] of [["camp", "health"], ["camp", "campers"], ["camp", "round"], ["camp", "care"], ["camp", "arrival"], ["events", "club"], ["events", "areaClubs"], ["events", "areaClub"]]) expect(maySave(["x", s, n, {}]), n).toBe(false);
+    for (const [s, n] of [["camp", "form"], ["camp", "campers"], ["camp", "round"], ["camp", "care"], ["camp", "arrival"], ["events", "club"], ["events", "areaClubs"], ["events", "areaClub"], ["events", "desks"], ["events", "desk"], ["events", "classes"], ["events", "review"], ["camp", "threads"]]) expect(maySave(["x", s, n, {}]), n).toBe(false);
     expect(maySave(["x", "events", "registrations", {}])).toBe(true);
+  });
+  it("leaves out an unsent message to the camp nurse, and keeps one to the office", () => {
+    const { message } = campContract as Contract;
+    expect(staysOff(message!, { threadId: null, to: "nurse" })).toBe(true); expect(staysOff(message!, { threadId: null, to: "office" })).toBe(false);
+  });
+});
+describe("a long chat", () => {
+  const read = (events: ReturnType<typeof practiceEvents>, before?: string) => events.run("dana", "conversation", { groupId: "lounge", before }) as Parameters<typeof joinPages>[0][number];
+  it("goes back page by page to the first message, with none missing or twice", () => {
+    const events = practiceEvents(), pages = [read(events)];
+    // A new message in between must not shift the older pages.
+    events.run("dana", "send", { groupId: "lounge", body: "New one", replyToId: null, rid: "test-older-1" });
+    while (pages.at(-1)!.olderThan) pages.push(read(events, pages.at(-1)!.olderThan!));
+    expect(pages.length).toBeGreaterThan(2);
+    const all = events.db.groups.find((g) => g.id === "lounge")!.messages.map((m) => m.id);
+    expect(pages.flatMap((p) => p.messages)).toHaveLength(all.length - 1); expect(joinPages(pages).map((m) => m.id)).toEqual(all.slice(0, -1));
+    expect(joinPages([pages[0]!, pages[0]!])).toHaveLength(pages[0]!.messages.length);
   });
 });
 describe("links from the systems", () => {
   it("stay closed when a release has not opened that area", () => {
     const open = new Set(["events", "community"] as const);
     for (const l of ["/", "/me/hidden", "/events/honors/register", "/community?show=chats", "web:club:reports"]) expect(linkOpen(l, open), l).toBe(true);
-    for (const l of ["/camp", "/camp?week=jr1", "/family/slip/x", "/club", "/clubs", "/clubs/x", "/classes", "/office/review", "/arrive/x", "/care", "/campers/incident"]) expect(linkOpen(l, open), l).toBe(false);
+    for (const l of ["/camp", "/camp?week=jr1", "/family", "/club", "/clubs", "/clubs/x", "/classes", "/office/review", "/arrive/x", "/care", "/campers/incident"]) expect(linkOpen(l, open), l).toBe(false);
     expect(linkOpen("/camp/messages", new Set(["campStaff"] as const))).toBe(true);
   });
   it("open a page that exists", () => {

@@ -53,7 +53,24 @@ export async function systemToken(system: SystemName, person: string | null) {
   return mine() ? token : null;
 }
 /** Saves a finished second step, unless the person has since changed. */
-export async function finishStep(before: Session, next: Session) { if (session.get()?.personId === before.personId && next.personId === before.personId) await setSession(next); }
+export async function finishStep(before: Session, next: Session) {
+  if (session.get()?.personId !== before.personId || next.personId !== before.personId) return;
+  // Each system makes a new token, so it can see the second step in the new sign-in.
+  forgetSystemTokens();
+  await setSession(next);
+}
+
+/**
+ * IMAdventist's contract says which pages need the second step (`step`), so the app asks first. Camp decides for
+ * itself with `STEP_UP_REQUIRED`. This is the person camp has asked, and it asks them again each time a step runs out.
+ */
+const campAsked = store<string | null>(null);
+export const campAsks = () => { const s = session.get(); return !!s && campAsked.get() === s.personId; };
+export function noteCampAsks() { campAsked.set(session.get()?.personId ?? null); }
+/** Whether this system's private pages may show right now. */
+export const mayShow = (system: SystemName) => steppedUp(session.get()) || (system === "camp" && !!session.get() && !campAsks());
+export const watchStep = (w: () => void) => { const a = session.watch(w), b = campAsked.watch(w); return () => { a(); b(); }; };
+export const useMayShow = (system: SystemName) => { const see = () => mayShow(system); return useSyncExternalStore(watchStep, see, see); };
 
 /** How long a second step lasts before rosters and health screens ask again. */
 export const STEP_MINUTES = 15;

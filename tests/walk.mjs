@@ -25,7 +25,7 @@ async function person(size, more = {}) {
   const t = {
     p, size, seen,
     tap: (name, n = 0) => seen(p.getByRole("button", { name, exact: true })).nth(n).click(),
-    pick: (name) => seen(p.getByRole("radio", { name, exact: true })).first().click(),
+    pick: (name) => seen(p.getByRole("radio", typeof name === "string" ? { name, exact: true } : { name })).first().click(),
     tick: (name) => seen(p.getByRole("checkbox", { name })).first().click(),
     fill: (name, text) => seen(p.getByLabel(name, { exact: true })).first().fill(text),
     sees: async (text) => seen(p.getByText(text)).first().waitFor(),
@@ -35,8 +35,7 @@ async function person(size, more = {}) {
       await t.tap("Sign in"); await t.tap(new RegExp(`^${name}`)); await seen(p.getByRole("button", { name: /Open my page$/ })).first().waitFor(); await p.waitForTimeout(300);
     },
     confirm: () => t.tap("Confirm it’s me"),
-    async draw() { const b = await seen(p.getByLabel(/^Signature box/)).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + 40, r.y + 80); await p.mouse.down(); for (let i = 1; i < 8; i++) await p.mouse.move(r.x + 40 + i * 18, r.y + 80 + (i % 2 ? -25 : 25)); await p.mouse.up(); await seen(p.getByRole("button", { name: "Clear and sign again" })).waitFor(); const line = await b.locator("path").getAttribute("d"); assert(line.split("L").length > 5 && /L[\d.]+ (5|10)\d/.test(line), `the signature is drawn: ${line}`); },
-    /** Nothing runs off the side, and nothing is too small to tap. */
+/** Nothing runs off the side, and nothing is too small to tap. */
     async look(name) {
       looks++;
       await p.waitForTimeout(250);
@@ -95,30 +94,36 @@ const jobs = {
   },
   async family() {
     const t = await person("phone"); await t.signIn("Morgan");
-    await t.tap("Read and sign"); await t.sees("Please read"); await t.tap("Sign and send"); await t.sees("Tick the box to show you have read it.");
-    await t.tick(/^I am the parent/); await t.draw(); await t.look("slip"); await t.tap("Sign and send"); await t.sees("Signed. Your club can see it.");
+    await t.tap("Read and sign"); await t.sees("In the real app this opens the website"); await t.p.waitForTimeout(300);
     await t.menu("Events"); await t.tap(/^Honors Weekend/); await t.tap("Register"); await t.tap("Add a person"); await t.look("register");
     await t.seen(t.p.getByLabel("First name", { exact: true })).nth(1).fill("Riley"); await t.pick(/^Tent site/); await t.tap("Register"); await t.sees("Show this at the welcome table."); await t.sees("$50 to pay");
     await t.menu("Community"); await t.pick("Feed"); await t.tap("Share a post, question, ride or prayer"); await t.tap("I agree"); await t.fill("What would you like to say?", "We can bring apples."); await t.tap("Post"); await t.sees("We can bring apples.");
     await t.tap("Report"); await t.tick(/^Also hide everything/); await t.look("report"); await t.tap("Send report"); await t.p.waitForTimeout(500);
-    await t.menu("Camp"); await t.tap("Open Riley’s summer"); await t.look("summer"); await t.tick(/^Bible/); await t.tap(/^Check the health form/); await t.confirm(); await t.sees("Medicines at camp"); await t.look("health-form");
-    await t.fill("Allergies", "Peanuts and bee stings"); await t.tick(/^I am the parent/); await t.tap("Save and sign"); await t.sees("Riley is ready");
-    const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100, "screens are saved for no signal"); assert(!/bee sting/i.test(saved), "health details are not in the saved screens");
+    await t.menu("Camp"); await t.tap("Open Riley’s summer"); await t.look("summer"); await t.tick(/^Bible/); await t.tap(/^Finish the health form/); await t.sees("In the real app this opens the website"); await t.tap("Back");
+    await t.tap("Photos"); await t.sees("Canoe dock"); await t.tap("Take this picture down"); await t.tap("Yes, take it down for everyone"); await t.sees("The picture is down for every family."); await t.look("photos"); await t.tap("Back");
+    await t.tap("Sign up"); await t.pick("Another child"); await t.fill("First name", "Sample"); await t.fill("Last name", "Child"); await t.fill("Birth date", `1/2/${new Date().getFullYear() - 11}`); await t.pick("Female"); await t.look("camp-sign-up"); await t.pick(/^Junior 2/); await t.tap("Sign up"); await t.sees("That week is full, so they are on the waitlist.");
     await t.done();
   },
   async campDesk() {
     const t = await person("tabletWide"); await t.signIn("Kim"); await t.menu("Arrive"); await t.confirm();
-    await t.tap(/^Harper V/); await t.sees("Send the family to the nurse next."); for (let i = 0; i < 4; i++) await t.seen(t.p.getByRole("radio", { name: "No", exact: true })).nth(i).click();
-    await t.fill("Parent’s full name", "Sample Parent"); await t.draw(); await t.look("check-in"); await t.tap("Check Harper in"); await t.sees("Harper is checked in.");
-    await t.signIn("Noel"); await t.menu("Health"); await t.confirm(); await t.sees("Medicines to count"); await t.look("nurse"); await t.tap("Count"); await t.tap("Count", 1); await t.tap("Not brought", 0).catch(() => {}); await t.look("count");
-    await t.seen(t.p.getByRole("button", { name: "Not brought" })).count().then(async (n) => { if (n) await t.tap("Not brought"); }); await t.tap("Save count"); await t.sees("Counted.");
-    await t.tap("Given"); await t.p.waitForTimeout(400); await t.pick("All today"); await t.sees(/^Given \d/);
-    await t.menu("Arrive"); await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tap("Send Nova home"); await t.sees("Check their photo ID first."); await t.tick(/photo ID$/); await t.tick(/^Antibiotic/); await t.look("going-home"); await t.tap("Send Nova home"); await t.sees("Nova is signed out.");
+    await t.tap(/^Harper V/); await t.sees(/Send the family to the nurse/); await t.look("wait-for-count");
+    assert(await t.seen(t.p.getByRole("button", { name: "Check Harper in" })).isDisabled(), "check-in waits for the count");
+    await t.signIn("Noel"); await t.menu("Health"); await t.confirm(); await t.sees("Medicines to count"); await t.look("nurse"); await t.tap("Count", 1);
+    await t.sees("Vitamin D"); await t.tap("Not brought", 1); await t.seen(t.p.getByRole("button", { name: "Count", exact: true })).last().click(); await t.look("count"); await t.tap("Save count"); await t.sees("Counted.");
+    // Going to another page closes an open count, so it can't be taken for someone else's.
+    await t.tap("Count"); await t.sees("Count for Riley R."); await t.p.goBack(); await t.p.waitForTimeout(400); assert.equal(await t.seen(t.p.getByText("Count for Riley R.")).count(), 0, "the count closes with its page"); await t.menu("Health");
+    await t.tap("Given"); await t.p.waitForTimeout(400); await t.tap("Record one given"); await t.sees(/^Given once today/);
+    await t.tap("Record one given"); await t.sees(/Record one more\?$/); await t.look("one-more-dose"); await t.tap("No, go back"); await t.sees(/^Given once today/); await t.tap("Record one given"); await t.tap("Yes, one more was given"); await t.sees(/^Given 2 times today/); await t.pick("All today"); await t.sees(/^Given \d/); await t.look("medicine-round");
+    await t.tap("Open a health form"); await t.fill("Name or cabin", "Sky"); await t.tap("Whole health form"); await t.sees("No deep water swimming"); await t.tap("Correct", 1); await t.fill("Food needs", "No dairy"); await t.fill("Why is it changing?", "The parent told me."); await t.look("correct-form"); await t.tap("Save correction"); await t.sees(/^The parent told me\. /); await t.look("whole-form");
+    await t.menu("Arrive"); await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tick(/photo ID$/); await t.tick(/^Antibiotic/); await t.look("going-home"); await t.tap("Save as returned"); await t.sees("Returned.");
+    await t.signIn("Kim"); await t.menu("Arrive"); await t.confirm(); await t.tap(/^Harper V/); for (let i = 0; i < 4; i++) await t.seen(t.p.getByRole("radio", { name: "No", exact: true })).nth(i).click();
+    await t.fill("Parent’s full name", "Sample Parent"); await t.look("check-in"); await t.tap("Check Harper in"); await t.sees("Harper is checked in.");
+    await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tap("Send Nova home"); await t.sees("Check their photo ID first."); await t.tick(/photo ID$/); await t.fill("Person picking up", "Sample Parent"); await t.tap("Send Nova home"); await t.sees("Nova is signed out.");
     await t.done();
   },
   async formKeptBehindSecondStep() {
     const t = await person("tabletWide"); await t.signIn("Kim"); await t.menu("Arrive"); await t.confirm();
-    await t.tap(/^Emerson L/); await t.fill("Parent’s full name", "Sample Parent"); await t.draw();
+    await t.tap(/^Emerson L/); await t.fill("Parent’s full name", "Sample Parent");
     // Three minutes in another app: the second step is forgotten.
     await t.p.evaluate(() => { const go = (s) => { Object.defineProperty(document, "visibilityState", { value: s, configurable: true }); Object.defineProperty(document, "hidden", { value: s === "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }; const now = Date.now; go("hidden"); Date.now = () => now() + 180_000; go("visible"); });
     await t.sees("Confirm it’s you"); await t.look("covered");
@@ -127,8 +132,28 @@ const jobs = {
     await t.done();
   },
   async office() {
-    const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Quinn T. is checked in."); await t.tap("Close", 1);
-    await t.tap(/^Check in all/); await t.sees("All here"); await t.look("desk"); await t.done();
+    const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.confirm(); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Quinn T. is checked in."); await t.tap("Close", 1);
+    await t.tap(/^Check in all/); await t.sees("All here"); await t.look("desk");
+    await t.p.waitForTimeout(1500); const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !saved.includes("Quinn T."), "the check-in list is not in the saved screens"); await t.done();
+  },
+  async directorAttendance() {
+    const t = await person("phone"); await t.signIn("Dana"); await t.menu("My Club"); await t.confirm(); await t.sees("Who’s here today"); await t.look("club");
+    await t.seen(t.p.getByRole("checkbox")).first().click(); await t.tap("Save attendance"); await t.sees("Attendance saved.");
+    await t.menu("Community"); await t.pick("Feed"); while (await t.seen(t.p.getByRole("button", { name: "Show older posts" })).count()) { await t.tap("Show older posts"); await t.p.waitForTimeout(400); } await t.look("older-posts"); await t.done();
+  },
+  async staffNotes() {
+    const t = await person("phone"); await t.signIn("Pat"); await t.menu("Campers"); await t.confirm(); await t.tap("Behavior note"); await t.pick("Sky M."); await t.fill("What did you see?", "Helped a new camper settle in."); await t.look("behavior-note"); await t.tap("Send note"); await t.sees("Sent.");
+    await t.tap("Incident"); await t.pick("Injury"); await t.pick("Staff or a visitor"); await t.fill("What happened?", "A visitor tripped on the dock."); await t.fill("What did you do?", "First aid"); await t.look("incident"); await t.tap("Send report"); await t.sees("Sent to the camp director."); await t.done();
+  },
+  async nurseMessage() {
+    const t = await person("phone"); await t.signIn("Morgan"); await t.menu("Camp"); await t.tap("Messages"); await t.pick("Camp nurse"); await t.fill("Message", "Riley has a bee sting plan."); await t.tap("Send"); await t.sees("Camp nurse"); await t.fill("Reply", "It is in the blue bag."); await t.tap("Send", 1); await t.sees("It is in the blue bag."); await t.look("nurse-message");
+    await t.p.waitForTimeout(1500); const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !/bee sting|blue bag/.test(saved), "messages to the nurse are not in the saved screens"); await t.done();
+  },
+  async olderMessages() {
+    const t = await person("phone"); await t.signIn("Dana"); await t.menu("Community"); await t.pick("Chats"); await t.tap(/^Directors lounge/); await t.sees("Does anyone have a spare canopy");
+    const first = t.p.getByText("Welcome to the Directors lounge. Ask anything here."); assert.equal(await first.count(), 0, "the chat opens on the newest messages");
+    for (let i = 0; i < 40 && !await first.count(); i++) { const more = t.seen(t.p.getByRole("button", { name: "Show older messages" })); if (await more.count()) await more.first().click().catch(() => {}); await t.p.waitForTimeout(150); }
+    await first.first().scrollIntoViewIfNeeded(); await t.look("older-messages"); await t.done();
   },
   async signInAndFirstChats() {
     const t = await person("phone"); await t.seen(t.p.getByRole("button", { name: "Sign in", exact: true })).first().click(); await t.sees("Choose someone to try"); await t.look("sign-in");

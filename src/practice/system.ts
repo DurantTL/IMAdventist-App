@@ -1,10 +1,13 @@
 import { Refusal, type Caller, type Contract, type Handlers } from "@/contract/core";
 
+/** Each finished `rid` with the answer it got. */
+export type Done = [key: string, answer: unknown][];
+
 /**
  * Runs a contract on made-up data held in memory. The app uses it in practice mode, and
  * tools/mock-server.ts serves the same thing over HTTP to test the live client.
  */
-export class PracticeSystem<C extends Contract, D extends { done: string[] }> {
+export class PracticeSystem<C extends Contract, D extends { done: Done }> {
   private listeners = new Set<(db: D) => void>();
   constructor(readonly contract: C, private make: () => D, private handlers: (db: D) => Handlers<C>, public db: D = make()) {}
 
@@ -19,25 +22,29 @@ export class PracticeSystem<C extends Contract, D extends { done: string[] }> {
     const parsed = op.input.safeParse(raw ?? {});
     if (!parsed.success) throw new Refusal(parsed.error.issues[0]?.message ?? "Check what you entered.", "INVALID");
     const input = parsed.data as { rid?: string };
-    // The same request arriving twice (the answer was lost on the way back) is done once.
+    // The same request arriving twice (the answer was lost on the way back) is done once, and gets the first answer again.
     const key = input.rid ? `${account}|${input.rid}` : "";
-    if (key && op.offline && this.db.done.includes(key)) return op.output.safeParse({ ok: true }).success ? { ok: true } : { names: [], already: true };
+    const first = key ? this.db.done.find(([k]) => k === key) : undefined;
+    if (first) return structuredClone(first[1]);
     const before = op.method === "GET" ? null : JSON.stringify(this.db);
     try {
-      const answer = this.handlers(this.db)[name]!(account, parsed.data as never);
-      if (key) this.db.done = [...this.db.done.slice(-499), key];
-      if (before !== null) this.changed();
       // A copy, checked against the contract, exactly as if it had crossed the network.
-      return op.output.parse(JSON.parse(JSON.stringify(answer)));
+      const answer = op.output.parse(JSON.parse(JSON.stringify(this.handlers(this.db)[name]!(account, parsed.data as never))));
+      if (key) this.db.done = [...this.db.done.slice(-499), [key, answer]];
+      if (before !== null) this.changed();
+      return structuredClone(answer);
     } catch (error) {
       if (before !== null) this.db = JSON.parse(before) as D;
       throw error;
     }
   }
 
-  caller(account: () => string | null, wait = 0): Caller<C> {
+  /** `confirmed` is whether the second step was done. The practice systems ask for it the way the real ones do. */
+  caller(account: () => string | null, wait = 0, confirmed: () => boolean = () => true): Caller<C> {
     return (async (name: keyof C & string, input: unknown) => {
       if (wait) await new Promise((r) => setTimeout(r, wait));
+      const op = this.contract[name]!;
+      if ((op.health || op.step) && account() && !confirmed()) throw new Refusal("Confirm it’s you first.", "STEP_UP_REQUIRED", 403);
       return this.run(account(), name, input);
     }) as Caller<C>;
   }

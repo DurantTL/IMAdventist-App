@@ -10,6 +10,7 @@ settings below are changed.
 | `EXPO_PUBLIC_CAMP_URL` | The camp system's app address |
 | `EXPO_PUBLIC_SIGN_IN` | The ways to sign in, in order. See [SIGN-IN.md](SIGN-IN.md) |
 | `EXPO_PUBLIC_SIGN_IN_ISSUER`, `EXPO_PUBLIC_SIGN_IN_CLIENT` | The sign-in system's address and the app's public client name |
+| `EXPO_PUBLIC_STEP_ACR` | The name the sign-in system gives a finished second step. See [SIGN-IN.md](SIGN-IN.md) |
 | `EXPO_PUBLIC_AREAS` | Which parts are open: `events,community,family,club,clubs,classes,camp,campStaff,office`. All by default |
 | `EXPO_PUBLIC_PRIVACY_URL`, `EXPO_PUBLIC_TERMS_URL` | Shown under Me. Both stores need them |
 | `EXPO_PUBLIC_KEEP_HEALTH_ON_DEVICE` | Leave unset. `approved` lets unsent health work survive closing the app, once a rule for that exists |
@@ -20,6 +21,7 @@ Everything here is built into the app and can be read by anyone. **Never put a k
 
 - **IMAdventist and the camp system:** the requests in [API-CONTRACT.md](API-CONTRACT.md), plus `POST /session` in
   [SIGN-IN.md](SIGN-IN.md). A system can start with a few requests, and `EXPO_PUBLIC_AREAS` keeps the rest closed.
+  A part that answers `NOT_AVAILABLE` is hidden too, so a system can turn parts on when they are ready.
 - **The sign-in system:** the ways to sign in. Who builds it is not decided.
 
 ## Trying the live client without the real systems
@@ -33,6 +35,8 @@ name, so never put it on the internet.
 
 The app asks for permission only when a person turns alerts on, and sends the system the phone's own Apple or Google address
 (`PUT /devices`). The system sends the alert to Apple or Google itself. An alert says only that something is new.
+Each system gets the address and sends its own alerts. The app also says whether it is a `test` or a `store` build, because Apple
+uses a different alert service for each.
 
 ## What a phone keeps
 

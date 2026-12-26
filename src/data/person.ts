@@ -1,7 +1,8 @@
-import { config } from "@/config";
+import { config, type Area } from "@/config";
 import type { CampRole } from "@/contract/camp";
 import type { EventRole } from "@/contract/events";
 import { useRead } from "./app";
+import { useAreas } from "./areas";
 import { usePrefs, type Side } from "./prefs";
 import { useSession } from "./session";
 
@@ -25,12 +26,12 @@ export const sideOf = (id: string): Side | null => (["arrive", "care", "campers"
  * Someone with a club job and a camp job (`both`) has two sides and a switch between them. Each side's
  * menu holds only its own tools, so camp work never sits among club work.
  */
-export function tabsFor(roles: EventRole[], campRole: CampRole | null, campFamily: boolean, visitor: boolean, open: typeof config.areas = config.areas, side: Side = "clubs"): { main: Tab[]; more: Tab[]; both: boolean; atCamp: boolean } {
+export function tabsFor(roles: EventRole[], campRole: CampRole | null, campFamily: boolean, visitor: boolean, open: ReadonlySet<Area> = config.areas, side: Side = "clubs", healthOff = false): { main: Tab[]; more: Tab[]; both: boolean; atCamp: boolean } {
   const has = (r: EventRole) => roles.includes(r);
   const desk = campRole === "director" || campRole === "nurse" || campRole === "office";
   const leads = looksAfterClubs(roles);
   const work: (TabId | false)[] = [
-    !!campRole && open.has("campStaff") && desk && "arrive", !!campRole && open.has("campStaff") && (campRole === "director" || campRole === "nurse") && "care", !!campRole && open.has("campStaff") && "campers",
+    !!campRole && open.has("campStaff") && desk && "arrive", !!campRole && open.has("campStaff") && !healthOff && (campRole === "director" || campRole === "nurse") && "care", !!campRole && open.has("campStaff") && "campers",
     leads && open.has("clubs") && "clubs", (has("staff") || has("youthAdmin") || has("clubsAdmin")) && open.has("office") && "office", has("director") && open.has("club") && "club", (has("teacher") || has("teen")) && open.has("classes") && "classes",
     (visitor || campFamily || has("parent")) && open.has("camp") && "camp", (has("parent") || has("teen")) && open.has("family") && "family",
   ];
@@ -52,12 +53,16 @@ export function usePerson() {
   const events = useRead("events", "me", {}, { enabled: !!session });
   const camp = useRead("camp", "me", {}, { enabled: !!session && (config.areas.has("camp") || config.areas.has("campStaff")) });
   const { side } = usePrefs();
+  const open = useAreas();
+  const healthOff = !!camp.data?.healthOff;
   const roles = events.data?.roles ?? [];
   const campRole = camp.data?.role ?? null;
-  const tabs = tabsFor(roles, campRole, !!camp.data?.family, !session, config.areas, side);
+  const tabs = tabsFor(roles, campRole, !!camp.data?.family, !session, open, side, healthOff);
   return {
     session, visitor: !session, loading: session === undefined || (!!session && events.isPending && !events.error),
     me: events.data ?? null, roles, campRole, campFamily: !!camp.data?.family,
+    /** Camp has turned its health tools off. */
+    healthOff,
     /** Has a club job and a camp job, and which side is showing. */
     both: tabs.both, side, atCamp: tabs.atCamp,
     tabs,

@@ -31,7 +31,7 @@ function One({ t }: { t: Thread }) {
     <Card title={t.with} end={t.unread ? <Pill tone="warn">New</Pill> : undefined}><Txt kind="small" soft>About {t.about}</Txt>
       {t.messages.map((m) => <View key={m.id} style={{ alignSelf: m.mine ? "flex-end" : "flex-start", maxWidth: "88%", backgroundColor: m.mine ? c.greenSoft : c.sunk, borderRadius: 18, padding: 12 }}><Txt color={m.mine ? c.greenText : undefined}>{m.body}</Txt><Txt kind="small" soft={!m.mine} color={m.mine ? c.greenText : undefined}>{m.author} · {m.when}</Txt></View>)}
       {waiting.map((w) => <View key={w.id} style={{ alignSelf: "flex-end", backgroundColor: c.goldSoft, borderRadius: 18, padding: 12 }}><Txt>{String(w.input.body)}</Txt><Txt kind="small" color={c.goldText}>Waiting to send</Txt></View>)}
-      <Field label="Reply" area value={text} onChangeText={setText} maxLength={2000} style={{ minHeight: 60 }} /><Btn tone="navy" label="Send" busy={send.busy} disabled={!text.trim()} onPress={async () => { if (await send.run({ threadId: t.id, childId: null, to: "office", body: text, rid: newRid() })) setText(""); }} />
+      <Field label="Reply" area value={text} onChangeText={setText} maxLength={2000} style={{ minHeight: 60 }} /><Btn tone="navy" label="Send" busy={send.busy} disabled={!text.trim()} onPress={async () => { if (await send.run({ threadId: t.id, childId: null, to: t.to, body: text, rid: newRid() })) setText(""); }} />
     </Card>
   );
 }
