@@ -12,7 +12,7 @@ const others: Record<string, string> = { lee: "Lee Sample", chris: "Chris Placeh
 const nameOf = (id: string) => personById(id)?.name ?? others[id] ?? "Someone";
 const author = (id: string) => ({ name: nameOf(id) });
 /** Posts on one page of a community. */
-const PAGE = 10;
+const POSTS = 10;
 
 function friday(daysAhead: number) {
   const d = new Date(Date.now() + daysAhead * D);
@@ -25,6 +25,11 @@ const party = (id: string, eventId: string, by: string, label: string, names: st
   people: names.map((name, i) => ({ id: `${id}-${i + 1}`, name, pass: `IMA:${id}-${i + 1}`, checkedInAt: null as string | null })),
 });
 const msg = (by: string, body: string, hoursAgo: number, more: Partial<Msg> = {}): Msg => ({ id: newId("m"), by, body, at: Date.now() - hoursAgo * H, deleted: false, hidden: false, pinned: false, replyTo: null, reacts: [], reports: [], ...more });
+/** Enough older messages to need more than one page, starting ten weeks ago. */
+const earlier = () => [msg("taylor", "Welcome to the Directors lounge. Ask anything here.", 70 * 24), ...Array.from({ length: 69 }, (_, i) => {
+  const [by, body] = ([["lee", "What are you doing for the opening game this week?"], ["dana", "We tried a relay with neckerchiefs. The younger ones loved it."], ["taylor", "Reminder: ask your staff to check their training dates."], ["lee", "Our knot boards are free to borrow."], ["dana", "Thank you! We could use two of them."], ["skyler", "Praying for all of your clubs this week."]] as const)[i % 6]!;
+  return msg(by, body, (69 - i) * 24 + 12);
+})];
 type Msg = { id: string; by: string; body: string; at: number; deleted: boolean; hidden: boolean; pinned: boolean; replyTo: string | null; reacts: { by: string; key: Reaction }[]; reports: { id: string; by: string; reason: string; open: boolean }[] };
 type Grp = { id: string; name: string; description: string; members: Record<string, { admin: boolean; notify: "ALL" | "ANNOUNCEMENTS" | "OFF"; readOnly?: boolean; readAt: number }>; announcementsOnly: boolean; minors: boolean; openTo: string[]; asked: string[]; messages: Msg[] };
 type PostRow = { id: string; eventId: string; by: string; body: string; topic: Topic; at: number; pinned: boolean; edited: boolean; amens: string[]; parentId: string | null; hidden: boolean; deleted: boolean; reports: { id: string; by: string; reason: string; open: boolean }[] };
@@ -56,7 +61,7 @@ export function seedEvents() {
   const member = (admin = false, readOnly = false) => ({ admin, notify: "ALL" as const, readOnly, readAt: Date.now() - 12 * H });
   const groups: Grp[] = [
     { id: "lounge", name: "Directors lounge", description: "Club directors and youth staff", announcementsOnly: false, minors: false, openTo: ["director", "staff", "areaCoordinator", "youthAdmin", "clubsAdmin"], asked: [], members: { dana: member(), taylor: member(true), skyler: member() },
-      messages: [msg("taylor", "Monthly Records for this month can be sent in now.", 30, { pinned: true }), msg("lee", "Does anyone have a spare canopy for Honors Weekend?", 3)] },
+      messages: [...earlier(), msg("taylor", "Monthly Records for this month can be sent in now.", 30, { pinned: true }), msg("lee", "Does anyone have a spare canopy for Honors Weekend?", 3)] },
     { id: "tlt", name: "TLT team", description: "Teens with screened adults. Parents can read.", announcementsOnly: false, minors: true, openTo: ["director"], asked: [], members: { jo: member(), dana: member(true), morgan: member(false, true) },
       messages: [msg("dana", "Flag duty is at 7:15 on Sabbath.", 20), msg("chris", "Dress uniform, please.", 19), msg("jo", "Can I bring the drum?", 2)] },
     { id: "riverton", name: "Riverton families", description: "Parents and club leaders", announcementsOnly: false, minors: false, openTo: ["parent"], asked: [], members: { dana: member(true), morgan: member() },
@@ -127,6 +132,8 @@ export type EventsDb = ReturnType<typeof seedEvents>;
 const AGREEMENT = ["I will be kind and respectful, and follow God’s laws and the laws of civil government.", "I will keep my screening and training up to date.", "I will not contact a minor through these groups without their director or at least three people in the conversation.", "The conference approves each member and may end access at any time."].join("\n");
 const CONDUCT = "Be kind, protect privacy, and keep posts about the event. Do not share another person’s personal details. Event staff may take down a post.";
 const CONDUCT_VERSION = 1;
+/** Messages in one page of a chat. */
+const PAGE = 30;
 const CLUB_EVENT = "honors";
 const ok = { ok: true as const };
 
@@ -226,10 +233,10 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
       const live = db.posts.filter((x) => !x.deleted && !x.hidden && !blocked(id).includes(x.by));
       const view = (x: PostRow) => ({ id: x.id, author: author(x.by), isOwn: x.by === p.id, body: x.body, createdAt: new Date(x.at).toISOString(), state: "shown" as const, edited: x.edited });
       const all = live.filter((x) => !x.parentId && mine.some((e) => e.id === x.eventId) && (!eventId || x.eventId === eventId) && (!topic || x.topic === topic)).sort((a, b) => b.at - a.at);
-      const rest = all.filter((x) => !x.pinned), from = before ? rest.findIndex((x) => x.id === before) + 1 : 0, page = rest.slice(from, from + PAGE);
+      const rest = all.filter((x) => !x.pinned), from = before ? rest.findIndex((x) => x.id === before) + 1 : 0, page = rest.slice(from, from + POSTS);
       return {
         spaces: mine.map((e) => ({ eventId: e.id, name: e.name, closesAt: new Date(Date.parse(e.endsAt) + 30 * D).toISOString(), paused: e.paused, conduct: CONDUCT, conductVersion: CONDUCT_VERSION, accepted: db.conduct[p.id] === CONDUCT_VERSION })),
-        olderThan: from + PAGE < rest.length ? page.at(-1)!.id : null,
+        olderThan: from + POSTS < rest.length ? page.at(-1)!.id : null,
         posts: [...(before ? [] : all.filter((x) => x.pinned)), ...page]
           .map((x) => ({ ...view(x), eventId: x.eventId, eventName: event(x.eventId).name, topic: x.topic, pinned: x.pinned, amens: x.amens.length, amen: x.amens.includes(p.id), reported: x.reports.some((r) => r.by === p.id), canReply: !event(x.eventId).paused, replies: live.filter((r) => r.parentId === x.id).sort((a, b) => a.at - b.at).map(view) })),
       };
@@ -253,20 +260,24 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
     }; },
     acceptAgreement: (id, { version }) => { db.agreements[who(id).id] = version; return ok; },
     askToJoin: (id, { groupId }) => { const p = who(id); agreed(id); const g = db.groups.find((x) => x.id === groupId && x.openTo.some((r) => p.roles.includes(r as never))) ?? no("That group was not found.", "NOT_FOUND", 404); if (!g.asked.includes(p.id)) g.asked.push(p.id); return ok; },
-    conversation: (id, { groupId }) => {
-      const { g, m } = group(id, groupId); agreed(id); m.readAt = Date.now(); const waiting = !enough(g);
+    conversation: (id, { groupId, before }) => {
+      const { g, m } = group(id, groupId); agreed(id); const waiting = !enough(g);
+      const end = before ? g.messages.indexOf(message(g, before)) : g.messages.length;
+      const mayShow = (x: Msg) => !blocked(id).includes(x.by), seen = g.messages.slice(0, end).filter(mayShow), page = seen.slice(-PAGE);
+      const show = (x: Msg) => {
+        const state = x.deleted ? "deleted" as const : x.hidden ? "hidden" as const : "shown" as const; const q = x.replyTo ? g.messages.find((y) => y.id === x.replyTo) : null;
+        return { id: x.id, author: author(x.by), isOwn: x.by === id, createdAt: new Date(x.at).toISOString(), state, body: state === "shown" ? x.body : "", pinned: x.pinned && state === "shown", reported: x.reports.some((r) => r.by === id),
+          replyTo: q && state === "shown" ? { id: q.id, authorName: nameOf(q.by), snippet: q.deleted ? "Message deleted" : q.hidden ? "Message removed" : q.body.slice(0, 140) } : null,
+          reactions: state === "shown" ? reactions.flatMap((key) => { const all = x.reacts.filter((r) => r.key === key); return all.length ? [{ key, count: all.length, mine: all.some((r) => r.by === id) }] : []; }) : [] };
+      };
       return {
         group: { id: g.id, name: g.name, description: g.description, closed: false, announcementsOnly: g.announcementsOnly, hasMinors: g.minors },
         me: { admin: m.admin, muted: m.notify === "OFF", notify: m.notify, readOnly: !!m.readOnly, waiting, canSend: !waiting && !m.readOnly && (m.admin || !g.announcementsOnly) },
-        memberCount: new Set([...Object.keys(g.members), ...g.messages.map((x) => x.by)]).size, olderThan: null,
-        messages: g.messages.filter((x) => !blocked(id).includes(x.by)).map((x) => {
-          const state = x.deleted ? "deleted" as const : x.hidden ? "hidden" as const : "shown" as const; const q = x.replyTo ? g.messages.find((y) => y.id === x.replyTo) : null;
-          return { id: x.id, author: author(x.by), isOwn: x.by === id, createdAt: new Date(x.at).toISOString(), state, body: state === "shown" ? x.body : "", pinned: x.pinned && state === "shown", reported: x.reports.some((r) => r.by === id),
-            replyTo: q && state === "shown" ? { id: q.id, authorName: nameOf(q.by), snippet: q.deleted ? "Message deleted" : q.hidden ? "Message removed" : q.body.slice(0, 140) } : null,
-            reactions: state === "shown" ? reactions.flatMap((key) => { const all = x.reacts.filter((r) => r.key === key); return all.length ? [{ key, count: all.length, mine: all.some((r) => r.by === id) }] : []; }) : [] };
-        }),
+        memberCount: new Set([...Object.keys(g.members), ...g.messages.map((x) => x.by)]).size, olderThan: seen.length > PAGE ? page[0]!.id : null,
+        pinned: g.messages.filter(mayShow).map(show).filter((x) => x.pinned), messages: page.map(show),
       };
     },
+    readGroup: (id, v) => { const { g, m } = group(id, v.groupId); agreed(id); m.readAt = Math.max(m.readAt, message(g, v.messageId).at); return ok; },
     send: (id, v) => {
       const { g, m } = group(id, v.groupId); agreed(id);
       if (m.readOnly) no("Parents can read this group. Only members post.", "NOT_ALLOWED", 403);
@@ -308,7 +319,7 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
     markStudent: (id, v) => { need(id, "teacher"); const k = db.classes.find((c) => c.id === v.classId && c.teacher === id); if (k?.marking === "locked") no("This class is closed for marks. Ask the event office."); const s = k?.students.find((x) => x.id === v.studentId) ?? no("That student was not found.", "NOT_FOUND", 404); s.mark = v.mark; return ok; },
 
     desks: (id) => ({ events: desks(id) }),
-    desk: (id, { eventId }) => { needDesk(id, eventId); return { eventName: event(eventId).name, parties: db.registrations.filter((r) => r.eventId === eventId).map(reg) }; },
+    desk: (id, { eventId }) => { needDesk(id, eventId); return { eventName: event(eventId).name, parties: db.registrations.filter((r) => r.eventId === eventId) }; },
     deskCheckIn: (id, v) => {
       needDesk(id, v.eventId); const all = db.registrations.filter((r) => r.eventId === v.eventId).flatMap((r) => r.people);
       const found = all.filter((p) => (v.pass ? p.pass === v.pass.trim() : v.personIds?.includes(p.id)));

@@ -40,6 +40,13 @@ describe("events and clubs", () => {
     for (let i = 0; i < 3; i++) await dana("send", { groupId: "lounge", body: "We have a canopy.", replyToId: null, rid: id });
     expect((await dana("conversation", { groupId: "lounge" })).messages.filter((m) => m.body === "We have a canopy.")).toHaveLength(1);
   });
+  it("marks a group read only when told, and never backwards", async () => {
+    const dana = as("dana").events; const unread = async () => (await dana("groups", {})).groups.find((g) => g.id === "lounge")!.unread;
+    const page = await dana("conversation", { groupId: "lounge" }); expect(await unread()).toBeGreaterThan(0);
+    await dana("readGroup", { groupId: "lounge", messageId: page.messages.at(-1)!.id }); expect(await unread()).toBe(0);
+    await dana("readGroup", { groupId: "lounge", messageId: page.messages[0]!.id }); expect(await unread()).toBe(0);
+    const back = await dana("conversation", { groupId: "lounge", before: page.olderThan! }); expect(back.messages.some((m) => m.pinned)).toBe(false); expect(back.pinned).toEqual(page.pinned); expect(page.pinned).toHaveLength(1);
+  });
   it("lets a parent read their teen’s group and not post", async () => {
     const morgan = as("morgan").events;
     await expect(morgan("conversation", { groupId: "tlt" })).rejects.toMatchObject({ code: "AGREEMENT_REQUIRED" });
@@ -69,6 +76,7 @@ describe("events and clubs", () => {
     const desk = as("taylor").events;
     expect(await desk("deskCheckIn", { eventId: "honors", pass: "IMA:R-1042-1", rid: rid() })).toEqual({ names: ["Riley R."], already: false });
     expect(await desk("deskCheckIn", { eventId: "honors", pass: "IMA:R-1042-1", rid: rid() })).toMatchObject({ already: true });
+    expect(JSON.stringify(await desk("desk", { eventId: "honors" }))).not.toMatch(/IMA:|Cents/);
     await expect(desk("deskCheckIn", { eventId: "honors", pass: "nonsense", rid: rid() })).rejects.toThrow(/not for this event/);
   });
 });

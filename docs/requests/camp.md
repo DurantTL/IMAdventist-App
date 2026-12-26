@@ -27,7 +27,8 @@ and when.
 - A dose already recorded today is refused, so two tablets can't record it twice. A medicine given more than once a day needs one entry
   for each time.
 - Each job's view of a camper: the office gets no health details, a counselor gets allergies, food needs and limits.
-- The app keeps no health information in its saved screens. Unsent health work is held in memory only, until a rule for tablets is
+- The app keeps no health information and no messages with camp in its saved screens. An unsent message to the nurse is treated like
+  unsent health work. Unsent health work is held in memory only, until a rule for tablets is
   approved.
 - What is missing: weeks for next summer, rentals, store sales, behavior notes and handing the tablet to a family. Say which ones the
   app needs.

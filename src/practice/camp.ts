@@ -131,7 +131,7 @@ function handlers(db: CampDb): Handlers<CampContract> {
     webLink: (id, { to }) => { me(id); return { url: `https://example.org/practice-camp?to=${encodeURIComponent(to)}`, expiresAt: new Date(Date.now() + 60_000).toISOString() }; },
     threads: (id) => {
       const p = me(id); const role = p.camp; const list = role ? db.threads.filter((t) => role === "director" || t.to === role) : db.threads.filter((t) => t.family === p.name);
-      return { threads: list.map((t) => ({ id: t.id, with: role ? t.family : t.to === "nurse" ? "Camp nurse" : "Camp office", about: t.about, unread: !!role && !t.read, messages: t.messages.map((m) => ({ id: m.id, mine: role ? !m.family : m.family, author: m.by, body: m.body, when: m.when })) })) };
+      return { threads: list.map((t) => ({ id: t.id, with: role ? t.family : t.to === "nurse" ? "Camp nurse" : "Camp office", to: t.to, about: t.about, unread: !!role && !t.read, messages: t.messages.map((m) => ({ id: m.id, mine: role ? !m.family : m.family, author: m.by, body: m.body, when: m.when })) })) };
     },
     message: (id, v) => {
       const p = me(id); const row = { id: newId("x"), by: p.name, family: !p.camp, body: v.body, when: clock() };

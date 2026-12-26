@@ -1,12 +1,12 @@
 import NetInfo from "@react-native-community/netinfo";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
-import { MutationCache, QueryCache, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { type InfiniteData, MutationCache, QueryCache, QueryClient, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { config } from "@/config";
 import { campContract, type CampContract } from "@/contract/camp";
-import { Refusal, type Caller, type Contract, type In, type Out } from "@/contract/core";
+import { Refusal, staysOff, type Caller, type Contract, type In, type Out } from "@/contract/core";
 import { eventsContract, type EventsContract } from "@/contract/events";
 import { practiceCamp, type CampDb } from "@/practice/camp";
 import { practiceEvents, type EventsDb } from "@/practice/events";
@@ -61,8 +61,8 @@ export const queries = new QueryClient({
   },
 });
 export const persister = createAsyncStoragePersister({ storage: sealed, key: "saved-screens" });
-/** Health information and club rosters are never written to the saved copy, in practice or for real. */
-export const maySave = (key: readonly unknown[]) => { const [, system, name] = key as [string, SystemName, string]; const op = opOf(system, name); return !op.health && !op.step; };
+/** Health information, rosters and messages with camp are never written to the saved copy, in practice or for real. */
+export const maySave = (key: readonly unknown[]) => { const [, system, name, input] = key as [string, SystemName, string, unknown]; const op = opOf(system, name); return !op.step && !staysOff(op, input); };
 
 export function useRead<S extends SystemName, K extends keyof Contracts[S] & string>(system: S, name: K, input: In<Contracts[S], K>, options: { enabled?: boolean; every?: number } = {}) {
   const person = useSyncExternalStore(session.watch, who, who);
@@ -74,9 +74,40 @@ export function useRead<S extends SystemName, K extends keyof Contracts[S] & str
     // Asking before the second step only brings back a "no", so health and rosters wait for it.
     enabled: (options.enabled ?? true) && (!!person || !!op.open) && (stepDone || !(op.health || op.step)),
     refetchInterval: options.every,
-    // Leaving a health screen drops what it showed.
-    ...(op.health ? { gcTime: 60_000 } : {}),
+    // Leaving a health screen, or messages with camp, drops what it showed.
+    ...(staysOff(op, input) ? { gcTime: 60_000 } : {}),
   });
+}
+
+type Page = Out<EventsContract, "conversation">;
+/** One list, oldest first, from pages that arrive newest first. */
+export const joinPages = (pages: Page[]) => [...new Map([...pages].reverse().flatMap((p) => p.messages).map((m) => [m.id, m])).values()];
+
+/** A group chat: the newest messages, kept fresh, and older ones a page at a time. */
+export function useChat(groupId: string) {
+  const person = useSyncExternalStore(session.watch, who, who);
+  const queryKey = useMemo(() => [person ?? "visitor", "events", "conversation", { groupId }, "pages"] as const, [person, groupId]);
+  const chat = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam }) => call("events", "conversation", { groupId, ...(pageParam ? { before: pageParam } : {}) }, person),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.olderThan,
+    enabled: !!person,
+    // Every open page is read again each time, so a long look back asks less often.
+    refetchInterval: (q) => 6_000 * Math.min(q.state.data?.pages.length ?? 1, 5),
+  });
+  // Leaving the chat lets go of the older pages, so it opens on the newest again.
+  useEffect(() => () => {
+    void queries.cancelQueries({ queryKey }).then(() => queries.setQueryData<InfiniteData<Page, string | null>>(queryKey, (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) }));
+  }, [queryKey]);
+  const pages = chat.data?.pages;
+  // Tells the system how far this person has read, again on the next look if it did not get through.
+  const last = pages?.[0]?.messages.at(-1)?.id, told = useRef<string>(undefined), { dataUpdatedAt } = chat;
+  useEffect(() => {
+    if (!last || told.current === last) return;
+    call("events", "readGroup", { groupId, messageId: last }, person).then(() => { told.current = last; void queries.invalidateQueries({ queryKey: [person, "events", "groups"] }); }, () => {});
+  }, [last, dataUpdatedAt, groupId, person]);
+  return { chat, newest: pages?.[0], messages: useMemo(() => joinPages(pages ?? []), [pages]) };
 }
 
 /** Takes club records and member names out of memory when a club view ends. */
@@ -113,7 +144,7 @@ export function useDo<S extends SystemName, K extends keyof Contracts[S] & strin
       // Whoever pressed the button, even if someone else signs in before this finishes.
       const person = who();
       const wait = () => {
-        outbox.add({ id: (input as { rid: string }).rid, person: person!, system, name, input: input as Record<string, unknown>, label: options.label ?? "Your change", health: !!op.health });
+        outbox.add({ id: (input as { rid: string }).rid, person: person!, system, name, input: input as Record<string, unknown>, label: options.label ?? "Your change", health: staysOff(op, input) });
         return null;
       };
       // Earlier work goes first, so nothing arrives out of order.
@@ -124,8 +155,8 @@ export function useDo<S extends SystemName, K extends keyof Contracts[S] & strin
         throw e;
       }
     },
-    onSuccess: (answer) => {
-      if (answer === null) say(op.health && !config.keepHealthOnDevice ? "Not sent yet. Keep the app open until it sends." : "No signal. Saved here and will send by itself.");
+    onSuccess: (answer, input) => {
+      if (answer === null) say(staysOff(op, input) && !config.keepHealthOnDevice ? "Not sent yet. Keep the app open until it sends." : "No signal. Saved here and will send by itself.");
       else if (options.done) say(options.done);
       // Not waited for: the job is done, and the screens catch up by themselves.
       void queries.invalidateQueries();
@@ -142,10 +173,10 @@ export function useDo<S extends SystemName, K extends keyof Contracts[S] & strin
 export async function start() {
   if (practice) {
     const [e, c] = await Promise.all([keep.read<{ v: number; db: EventsDb }>("practice-events"), keep.read<{ v: number; day: string; db: CampDb }>("practice-camp")]);
-    if (e?.v === 3) practice.events.load(e.db);
+    if (e?.v === 4) practice.events.load(e.db);
     // Practice camp is always on arrival day, so yesterday's copy is dropped.
     if (c?.v === 1 && c.day === new Date().toDateString()) practice.camp.load(c.db);
-    practice.events.onChange((db) => { void keep.write("practice-events", { v: 3, db }); });
+    practice.events.onChange((db) => { void keep.write("practice-events", { v: 4, db }); });
     practice.camp.onChange((db) => { void keep.write("practice-camp", { v: 1, day: new Date().toDateString(), db }); });
   }
   outbox.load(JSON.parse(await sealed.getItem("waiting") ?? "[]") as Waiting[]);
