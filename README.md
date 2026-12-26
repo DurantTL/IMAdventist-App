@@ -37,6 +37,8 @@ unfolded phone or a small tablet, and a full side menu with lists beside details
 | `npm run mock` | Serves the practice data over HTTP, to test the live client |
 | `npm run contract` | Rewrites `docs/API-CONTRACT.md` |
 
+GitHub runs the first two on every pull request. If the browser walk fails, its pictures are kept with the run for 7 days.
+
 ## Put it on phones for testing
 
 [Try it on a phone or tablet](docs/TRY-ON-A-DEVICE.md) has the steps. Expo Go is free and works today. On an iPhone or iPad it

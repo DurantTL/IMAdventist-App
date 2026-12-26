@@ -33,6 +33,8 @@ A new page group under `src/app/(tabs)/` must also be named in its `_layout.tsx`
 words or buttons off the side and for buttons under 44 points, from 320 points wide to a large tablet. Report each check as
 passed, failed or not run.
 
+GitHub runs all of these on every pull request (`.github/workflows/checks.yml`). Run them yourself first anyway.
+
 ---
 
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
