@@ -198,11 +198,11 @@ describe("camp", () => {
   });
   it("gives an as-needed medicine more than once, but not twice from the same look", async () => {
     const nurse = as("noel").camp; const { day } = await nurse("round", {}); const dose = { doseId: "m5", day, status: "given" as const, doneAt };
-    const given = async () => (await nurse("round", {})).doses.find((d) => d.id === "m5");
-    await nurse("recordDose", { ...dose, seen: 0, rid: rid() });
+    const given = async () => (await nurse("round", {})).doses.find((d) => d.id === "m5"), at = (h: number) => new Date(new Date().setHours(h, 15)).toISOString();
+    await nurse("recordDose", { ...dose, doneAt: at(9), seen: 0, rid: rid() });
     await expect(as("sam").camp("recordDose", { ...dose, seen: 0, rid: rid() })).rejects.toMatchObject({ code: "CONFLICT" });
-    await nurse("recordDose", { ...dose, seen: 1, rid: rid() }); expect(await given()).toMatchObject({ asNeeded: true, givenToday: 2, status: "due" });
-    await nurse("recordDose", { ...dose, status: "due", seen: 2, rid: rid() }); expect(await given()).toMatchObject({ givenToday: 1 });
+    await nurse("recordDose", { ...dose, doneAt: at(14), seen: 1, rid: rid() }); expect(await given()).toMatchObject({ asNeeded: true, givenToday: 2, status: "due", when: "2:15 PM" });
+    await nurse("recordDose", { ...dose, doneAt: at(16), status: "due", seen: 2, rid: rid() }); expect(await given()).toMatchObject({ givenToday: 1, when: "9:15 AM" });
   });
   it("releases a camper only to the pickup list, after medicines go back", async () => {
     const nurse = as("noel").camp, office = as("kim").camp; const base = { camperId: "nova", idChecked: true as const, signature, doneAt };

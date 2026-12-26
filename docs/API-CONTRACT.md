@@ -1657,7 +1657,7 @@ Answer
     givenToday: integer
     allergies: string
     status: "due" | "given" | "refused" | "missed"  // An as-needed medicine stays `due`
-    when: string
+    when: string  // When the last dose that still counts was given, refused or missed. Never the time of an undo
   }]
 }
 ```
@@ -1673,7 +1673,7 @@ Input
   doseId: string
   day: string  // The day the dose was for, from `round`
   seen: integer  // The `givenToday` on the screen when it was tapped
-  status: "given" | "refused" | "missed" | "due"  // `due` undoes the last entry
+  status: "given" | "refused" | "missed" | "due"  // `due` undoes the last entry. The one before it counts again, with its own time
   rid: string
   doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
 }

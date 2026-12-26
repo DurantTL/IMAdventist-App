@@ -4,7 +4,7 @@ import { ageOn } from "@/ui/when";
 import { personById } from "./accounts";
 import { clock, newId, no, PracticeSystem, type Done } from "./system";
 
-type Med = { id: string; name: string; dose: string; time: string; brought: number; counted: boolean; returned: boolean; status: "due" | "given" | "refused" | "missed"; when: string; times: number };
+type Med = { id: string; name: string; dose: string; time: string; brought: number; counted: boolean; returned: boolean; status: "due" | "given" | "refused" | "missed"; when: string; times: string[] };
 type Kid = {
   id: string; parent: string; first: string; last: string; born: string; weekId: string | null; wait: boolean; cabin: string; arrived: string | null; leftWith: string | null; left: string | null;
   acts: string[]; packed: string[]; pickup: string[]; photos: "yes" | "no" | "unanswered"; store: number; limit: number; purchases: { id: string; item: string; cents: number; when: string }[]; updates: { id: string; text: string; when: string }[];
@@ -28,7 +28,7 @@ export function seedCamp() {
     week("family", "Family Camp", "All ages", 4, 99, 21, 7, 30, "Parents and children come together."),
   ];
   const activities = [["ski", "Skiing and wakeboarding", "Ages 10 and up", 10, 6], ["climb", "Climbing wall", "Ages 10 and up", 10, 5], ["archery", "Archery", "Ages 9 and up", 9, 6], ["raft", "Rafting", "Ages 12 and up", 12, 3], ["craft", "Nature crafts", "All ages", 0, 10]].map(([id, name, rule, minAge, seats]) => ({ id: id as string, name: name as string, rule: rule as string, minAge: minAge as number, seats: seats as number }));
-  const med = (id: string, name: string, dose: string, time: string, brought = 0): Med => ({ id, name, dose, time, brought, counted: brought > 0, returned: false, status: "due", when: "", times: 0 });
+  const med = (id: string, name: string, dose: string, time: string, brought = 0): Med => ({ id, name, dose, time, brought, counted: brought > 0, returned: false, status: "due", when: "", times: [] });
   const kid = (id: string, first: string, last: string, age: number, cabin: string, more: Partial<Kid> & { care?: Partial<Kid["form"]> } = {}): Kid => {
     const { care, ...rest } = more; const parent = `Sample parent of ${first}`;
     return { id, parent, first, last, born: bornFor(age), cabin, weekId: "jr1", wait: false, arrived: null, leftWith: null, left: null, acts: ["craft"], packed: [], pickup: [parent], photos: "yes", store: 1000, limit: 0, purchases: [], updates: [], owed: 0, meds: [], signed: "Last week", missing: [], fixes: [],
@@ -172,7 +172,7 @@ function handlers(db: CampDb): Handlers<CampContract> {
       for (const m of k.meds) if (v.counts[m.id] !== undefined) { m.brought = v.counts[m.id]!; m.counted = true; }
       return ok;
     },
-    addMedicine: (id, v) => { staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) === "home") no(`${k.first} has gone home.`); k.meds.push({ id: newId("m"), name: v.name, dose: v.dose, time: v.time, brought: v.brought, counted: true, returned: false, status: "due", when: "", times: 0 }); return ok; },
+    addMedicine: (id, v) => { staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) === "home") no(`${k.first} has gone home.`); k.meds.push({ id: newId("m"), name: v.name, dose: v.dose, time: v.time, brought: v.brought, counted: true, returned: false, status: "due", when: "", times: [] }); return ok; },
     returnMedicines: (id, v) => { staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) !== "here") no(`${k.first} is not at camp.`); for (const m of held(k)) if (v.medicineIds.includes(m.id)) m.returned = true; return ok; },
     checkIn: (id, v) => {
       staff(id, ...DESK); const k = camper(v.camperId);
@@ -194,10 +194,10 @@ function handlers(db: CampDb): Handlers<CampContract> {
     undoArrival: (id, v) => {
       staff(id, ...DESK); const k = camper(v.camperId);
       if (k.left) { k.left = null; k.leftWith = null; for (const m of k.meds) if (m.brought) m.returned = false; tell(k, `Correction: ${k.first} is still at camp.`); }
-      else if (k.arrived) { if (k.meds.some((m) => m.status !== "due" || m.times)) no("Medicines were recorded since arrival, so check-in stays."); k.arrived = null; tell(k, `Correction: ${k.first} is not checked in yet.`); }
+      else if (k.arrived) { if (k.meds.some((m) => m.status !== "due" || m.times.length)) no("Medicines were recorded since arrival, so check-in stays."); k.arrived = null; tell(k, `Correction: ${k.first} is not checked in yet.`); }
       return ok;
     },
-    round: (id) => { staff(id, ...NURSE); return { day: day(0), doses: here().filter((k) => status(k) === "here").flatMap((k) => k.meds.filter((m) => m.brought > 0).map((m) => ({ id: m.id, camperId: k.id, camper: short(k), cabin: k.cabin, medicine: m.name, dose: m.dose, time: m.time, asNeeded: m.time === AS_NEEDED, givenToday: m.times, allergies: k.form.allergies, status: m.status, when: m.when }))).sort((a, b) => Number(a.asNeeded) - Number(b.asNeeded) || (a.asNeeded ? 0 : timeValue(a.time) - timeValue(b.time))) }; },
+    round: (id) => { staff(id, ...NURSE); return { day: day(0), doses: here().filter((k) => status(k) === "here").flatMap((k) => k.meds.filter((m) => m.brought > 0).map((m) => ({ id: m.id, camperId: k.id, camper: short(k), cabin: k.cabin, medicine: m.name, dose: m.dose, time: m.time, asNeeded: m.time === AS_NEEDED, givenToday: m.times.length, allergies: k.form.allergies, status: m.status, when: m.when }))).sort((a, b) => Number(a.asNeeded) - Number(b.asNeeded) || (a.asNeeded ? 0 : timeValue(a.time) - timeValue(b.time))) }; },
     recordDose: (id, v) => {
       staff(id, ...NURSE); const k = here().find((x) => x.meds.some((m) => m.id === v.doseId)) ?? no("That medicine was not found.", "NOT_FOUND", 404); const m = k.meds.find((x) => x.id === v.doseId)!;
       if (status(k) !== "here") no("That camper is not at camp.");
@@ -206,11 +206,12 @@ function handlers(db: CampDb): Handlers<CampContract> {
       const when = clock(new Date(v.doneAt));
       if (m.time === AS_NEEDED) {
         if (v.status === "refused" || v.status === "missed") no("An as-needed medicine is only given.");
-        if (v.seen !== m.times) no("One was already recorded since you looked. Check before you give another.", "CONFLICT", 409);
-        m.times = Math.max(0, m.times + (v.status === "given" ? 1 : -1)); m.when = m.times ? when : ""; return ok;
+        if (v.seen !== m.times.length) no("One was already recorded since you looked. Check before you give another.", "CONFLICT", 409);
+        // Undo goes back to the dose before, with its own time.
+        m.times = v.status === "given" ? [...m.times, when] : m.times.slice(0, -1); m.when = m.times.at(-1) ?? ""; return ok;
       }
       if (v.status !== "due" && m.status !== "due") no(`Already recorded as ${m.status} today.`, "ALREADY_RECORDED", 409);
-      m.status = v.status; m.times = v.status === "given" ? 1 : 0; m.when = v.status === "due" ? "" : when; return ok;
+      m.status = v.status; m.times = v.status === "given" ? [when] : []; m.when = v.status === "due" ? "" : when; return ok;
     },
     care: (id) => { staff(id, ...NURSE); const at = here().filter((k) => status(k) === "here"); return {
       uncounted: here().filter((k) => status(k) !== "home" && toCount(k).length).map((k) => ({ camperId: k.id, camper: short(k), cabin: k.cabin })),

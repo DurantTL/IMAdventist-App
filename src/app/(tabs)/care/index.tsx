@@ -65,8 +65,8 @@ function Round() {
     <Loaded from={round}>{({ doses: raw }) => {
       const doses = raw.map((d) => {
         const mine = waiting.filter((x) => x.input.doseId === d.id), w = mine.at(-1);
-        if (d.asNeeded) return { ...d, givenToday: Math.max(0, mine.reduce((n, x) => n + (x.input.status === "given" ? 1 : -1), d.givenToday)), when: w ? "waiting to send" : d.when, late: !!w };
-        return w ? { ...d, status: w.input.status as typeof d.status, when: "waiting to send", late: true } : { ...d, late: false };
+        if (d.asNeeded) return { ...d, givenToday: Math.max(0, mine.reduce((n, x) => n + (x.input.status === "given" ? 1 : -1), d.givenToday)), late: !!w, undone: w?.input.status === "due" };
+        return w ? { ...d, status: w.input.status as typeof d.status, when: "waiting to send", late: true, undone: false } : { ...d, late: false, undone: false };
       });
       const planned = doses.filter((d) => !d.asNeeded);
       const shown = doses.filter((d) => which === "all" || d.status === "due");
@@ -79,7 +79,7 @@ function Round() {
           {times.map((t) => <Card key={t} title={t}>{shown.filter((d) => d.time === t).map((d, i) => (
             <View key={d.id} style={{ gap: 11, paddingTop: i ? 13 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
               <View style={[s.line, { alignItems: "flex-start", gap: 13 }]}><Avatar name={d.camper} size={62} /><View style={[s.flex, { gap: 3 }]}><Txt kind="h3">{d.camper}</Txt><Txt>{d.medicine} · {d.dose}</Txt><Txt kind="small" soft>{d.cabin}</Txt>{d.allergies ? <Pill tone="bad">{`Allergy: ${d.allergies}`}</Pill> : null}</View></View>
-              {d.asNeeded ? <View style={{ gap: 9 }}><Txt soft>{d.givenToday ? `Given ${d.givenToday === 1 ? "once" : `${d.givenToday} times`} today, last ${d.late ? "one waiting to send" : `at ${d.when}`}` : d.late ? "Undo is waiting to send" : "Not given today"}</Txt>{again === d.id && d.givenToday ? <><Txt bold>{d.late ? "One was given and is waiting to send." : `One was given at ${d.when}.`} Record one more?</Txt><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn label="No, go back" onPress={() => setAgain(null)} /><Btn tone="gold" label="Yes, one more was given" onPress={() => { setAgain(null); return dose(d, "given"); }} /></View></>
+              {d.asNeeded ? <View style={{ gap: 9 }}><Txt soft>{d.givenToday ? `Given ${d.givenToday === 1 ? "once" : `${d.givenToday} times`} today${d.undone ? ". An undo is waiting to send" : d.late ? ", last one waiting to send" : `, last at ${d.when}`}` : d.late ? "Undo is waiting to send" : "Not given today"}</Txt>{again === d.id && d.givenToday ? <><Txt bold>{d.undone ? "One was given earlier today." : d.late ? "One was given and is waiting to send." : `One was given at ${d.when}.`} Record one more?</Txt><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn label="No, go back" onPress={() => setAgain(null)} /><Btn tone="gold" label="Yes, one more was given" onPress={() => { setAgain(null); return dose(d, "given"); }} /></View></>
                 : <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Record one given" onPress={() => (d.givenToday ? setAgain(d.id) : dose(d, "given"))} />{d.givenToday ? <Btn tone="link" label="Undo last" onPress={() => dose(d, "due")} /> : null}</View>}</View>
                 : d.status === "due" ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Btn tone="gold" label="Given" onPress={() => dose(d, "given")} /><Btn label="Refused" onPress={() => dose(d, "refused")} /><Btn label="Missed" onPress={() => dose(d, "missed")} /></View>
                 : <View style={s.between}><Pill tone={d.late ? "warn" : d.status === "given" ? "ok" : "bad"}>{`${words[d.status]} ${d.when}`}</Pill>{d.late ? null : <Btn small tone="link" label="Undo" onPress={() => dose(d, "due")} />}</View>}

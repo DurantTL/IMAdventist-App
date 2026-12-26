@@ -26,7 +26,7 @@ and when.
 - Every medicine on the form is counted before check-in, whoever checks the camper in. Medicines go back before going home, as a
   request of their own, so the office can finish both.
 - A planned dose already recorded for that day is refused. An as-needed medicine can be given again, but not twice from the same
-  look at the screen (`seen`).
+  look at the screen (`seen`). Undo goes back to the dose before it, with the time that one was given, and not the time of the undo.
 - Work sent late carries `doneAt`, the time it was done on the device.
 - Each job's view of a camper: the office gets no health details, a counselor gets allergies, food needs and limits.
 - The app keeps no health information and no messages with camp in its saved screens. An unsent message to the nurse is treated like
