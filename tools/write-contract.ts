@@ -25,7 +25,7 @@ const schema = (t: z.ZodType, io: "input" | "output") => show(z.toJSONSchema(t, 
 function section(title: string, contract: Contract) {
   const out = [`## ${title}`, ""];
   for (const [name, op] of Object.entries(contract)) {
-    const tags = [op.open && "no sign-in needed", op.health && "health information", op.step && "needs the second step", op.offline && "may be sent late, once per `rid`"].filter(Boolean).join("; ");
+    const tags = [op.open && "no sign-in needed", op.health && "health information", op.step && "needs the second step", op.unsaved && `never saved on the device${op.unsaved === true ? "" : ` when ${Object.entries(op.unsaved).map(([k, v]) => `\`${k}\` is \`${v}\``).join(" and ")}`}`, op.offline && "may be sent late, once per `rid`"].filter(Boolean).join("; ");
     out.push(`### \`${op.method} ${op.path}\``, "", `**${name}**${tags ? ` (${tags})` : ""}. ${op.note}`, "");
     const input = schema(op.input, "input");
     if (input !== "{}") out.push("Input", "", "```", input, "```", "");

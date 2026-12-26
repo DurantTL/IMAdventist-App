@@ -43,7 +43,7 @@ export const healthForm = z.object({
 export type HealthForm = z.infer<typeof healthForm>;
 
 export const threadSchema = z.object({
-  id, with: z.string(), about: z.string(), unread: z.boolean(),
+  id, with: z.string(), to: z.enum(["office", "nurse"]).describe("Who at camp answers it"), about: z.string(), unread: z.boolean(),
   messages: z.array(z.object({ id, mine: z.boolean(), author: z.string(), body: z.string(), when: z.string() })),
 });
 export type Thread = z.infer<typeof threadSchema>;
@@ -78,8 +78,8 @@ export const campContract = {
   photos: op({ method: "GET", path: "/family/photos", input: none, output: z.object({ photos: z.array(z.object({ id, title: z.string(), image: z.string(), children: z.array(z.string()) })) }), note: "Pictures of a parent's own children that every family in the picture has said yes to." }),
   webLink: op({ method: "POST", path: "/web-link", input: z.object({ to: z.string().max(200).describe("A named destination: pay:<childId>, store:<childId>, home") }), output: z.object({ url: z.string(), expiresAt: z.string() }), note: "A short-lived link that works once and opens the camp website signed in." }),
 
-  threads: op({ method: "GET", path: "/threads", input: none, output: z.object({ threads: z.array(threadSchema) }), note: "Messages between a family and camp. Staff get the ones their job answers." }),
-  message: op({ method: "POST", path: "/threads", input: z.object({ threadId: id.nullable(), childId: id.nullable(), to: z.enum(["office", "nurse"]), body: z.string().trim().min(1, "Write a message first.").max(2000), rid }), output: ok, offline: true, note: "Start a thread, or answer one." }),
+  threads: op({ unsaved: true, method: "GET", path: "/threads", input: none, output: z.object({ threads: z.array(threadSchema) }), note: "Messages between a family and camp. Staff get the ones their job answers." }),
+  message: op({ unsaved: { to: "nurse" }, method: "POST", path: "/threads", input: z.object({ threadId: id.nullable(), childId: id.nullable(), to: z.enum(["office", "nurse"]), body: z.string().trim().min(1, "Write a message first.").max(2000), rid }), output: ok, offline: true, note: "Start a thread, or answer one. In an answer, `to` is the thread's own `to`." }),
 
   today: op({ method: "GET", path: "/staff/today", input: none, output: z.object({
     week: z.string(), day: z.string(), counts: z.object({ coming: z.number().int(), here: z.number().int(), home: z.number().int() }),

@@ -80,6 +80,7 @@ const conversationSchema = z.object({
     notify: z.enum(["ALL", "ANNOUNCEMENTS", "OFF"]),
   }),
   memberCount: z.number().int(),
+  pinned: z.array(messageSchema).describe("Every pinned message, oldest first, whichever page it is on"),
   messages: z.array(messageSchema),
   olderThan: id.nullable(),
 });
@@ -106,6 +107,7 @@ const areaClubSchema = z.object({
   })).describe("The last few months, newest first"),
   next: z.object({ eventId: id, name: z.string(), startsAt: time, status: z.enum(["not registered", "submitted", "confirmed"]), going: z.number().int() }).nullable().describe("The next published club event, and this club's registration for it"),
 });
+const deskPartySchema = registrationSchema.pick({ id: true, label: true, lodging: true }).extend({ people: z.array(z.object({ id, name: z.string(), checkedInAt: time.nullable() })) });
 const clubViewSchema = z.object({ needed: z.boolean(), until: time.nullable().describe("When the running view ends, or empty when none is running") });
 export type AreaClub = z.infer<typeof areaClubSchema>;
 
@@ -141,7 +143,8 @@ export const eventsContract = {
   groups: op({ method: "GET", path: "/groups", input: none, output: z.object({ groups: z.array(groupSchema), open: z.array(z.object({ id, name: z.string(), description: z.string(), requested: z.boolean() })), agreement: z.object({ version: z.number().int(), body: z.string(), accepted: z.boolean() }) }), note: "My standing groups, and groups I may ask to join. The same rules as club group chat on the website." }),
   acceptAgreement: op({ method: "POST", path: "/groups/agreement", input: z.object({ version: z.number().int() }), output: ok, note: "Accept the current chat agreement." }),
   askToJoin: op({ method: "POST", path: "/groups/:groupId/requests", input: z.object({ groupId: id, version: z.number().int() }), output: ok, note: "Conference staff approve each person." }),
-  conversation: op({ method: "GET", path: "/groups/:groupId", input: z.object({ groupId: id, before: id.optional() }), output: conversationSchema, note: "The newest page of messages, oldest first. Reading marks the group read." }),
+  conversation: op({ method: "GET", path: "/groups/:groupId", input: z.object({ groupId: id, before: id.optional() }), output: conversationSchema, note: "One page of messages, oldest first: the newest page, or with `before`, the page just before that message. `olderThan` is the oldest message on this page, to send as the next `before`, or null when nothing is older. Reading does not mark the group read: `readGroup` does." }),
+  readGroup: op({ method: "POST", path: "/groups/:groupId/read", input: z.object({ groupId: id, messageId: id }), output: ok, note: "This person has seen everything up to this message. An older message than last time changes nothing." }),
   send: op({ method: "POST", path: "/groups/:groupId/messages", input: z.object({ groupId: id, body: z.string().trim().min(1, "Write a message first.").max(2000), replyToId: id.nullable(), rid }), output: ok, offline: true, note: "Send a message." }),
   react: op({ method: "POST", path: "/groups/:groupId/messages/:messageId/reactions", input: z.object({ groupId: id, messageId: id, reaction: z.enum(reactions), on: z.boolean() }), output: ok, note: "Add or remove a reaction." }),
   deleteMessage: op({ method: "DELETE", path: "/groups/:groupId/messages/:messageId", input: z.object({ groupId: id, messageId: id }), output: ok, note: "Delete my own message. A reported message is kept for reviewers until the report is closed." }),
@@ -180,10 +183,10 @@ export const eventsContract = {
   classes: op({ method: "GET", path: "/classes", input: none, output: z.object({ teaching: z.boolean(), classes: z.array(z.object({ id, name: z.string(), eventName: z.string(), when: z.string(), place: z.string(), seats: z.number().int(), students: z.array(z.object({ id, name: z.string(), club: z.string(), mark: z.enum(["none", "here", "done"]) })) })) }), note: "A teacher's classes with students, or a teen's own classes with an empty list of students." }),
   markStudent: op({ method: "POST", path: "/classes/:classId/marks", input: z.object({ classId: id, studentId: id, mark: z.enum(["none", "here", "done"]), rid }), output: ok, offline: true, note: "Mark a student here or finished." }),
 
-  desks: op({ method: "GET", path: "/desk", input: none, output: z.object({ events: z.array(eventSchema.pick({ id: true, name: true, place: true, startsAt: true, endsAt: true })) }), note: "The events this person may check people in for, from their check-in permission on each event and not from a role name. An event drops off the day after it ends. Empty for everyone else." }),
-  desk: op({ method: "GET", path: "/desk/:eventId", input: z.object({ eventId: id }), output: z.object({ eventName: z.string(), parties: z.array(registrationSchema) }), note: "The check-in list, for an event in `desks` only." }),
-  deskCheckIn: op({ method: "POST", path: "/desk/:eventId/check-ins", input: z.object({ eventId: id, personIds: z.array(id).min(1).optional(), pass: z.string().max(200).optional(), rid }), output: z.object({ names: z.array(z.string()), already: z.boolean() }), offline: true, note: "Check people in by list or by a scanned pass." }),
-  deskUndo: op({ method: "POST", path: "/desk/:eventId/undo", input: z.object({ eventId: id, personId: id }), output: ok, note: "Undo a check-in." }),
+  desks: op({ step: true, method: "GET", path: "/desk", input: none, output: z.object({ events: z.array(eventSchema.pick({ id: true, name: true, place: true, startsAt: true, endsAt: true })) }), note: "The events this person may check people in for, from their check-in permission on each event and not from a role name. An event drops off the day after it ends. Empty for everyone else." }),
+  desk: op({ step: true, method: "GET", path: "/desk/:eventId", input: z.object({ eventId: id }), output: z.object({ eventName: z.string(), parties: z.array(deskPartySchema) }), note: "The check-in list, for an event in `desks` only. No money and no pass codes: the system reads a scanned pass itself." }),
+  deskCheckIn: op({ step: true, method: "POST", path: "/desk/:eventId/check-ins", input: z.object({ eventId: id, personIds: z.array(id).min(1).optional(), pass: z.string().max(200).optional(), rid }), output: z.object({ names: z.array(z.string()), already: z.boolean() }), offline: true, note: "Check people in by list or by a scanned pass." }),
+  deskUndo: op({ step: true, method: "POST", path: "/desk/:eventId/undo", input: z.object({ eventId: id, personId: id }), output: ok, note: "Undo a check-in." }),
   review: op({ method: "GET", path: "/review", input: none, output: z.object({
     reports: z.array(z.object({ id, where: z.string(), author: z.string(), body: z.string(), reason: z.string(), at: time, deletedByAuthor: z.boolean() })),
     requests: z.array(z.object({ id, name: z.string(), group: z.string(), role: z.string(), screening: z.enum(["current", "not current"]) })),

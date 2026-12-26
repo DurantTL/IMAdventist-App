@@ -127,8 +127,19 @@ const jobs = {
     await t.done();
   },
   async office() {
-    const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Quinn T. is checked in."); await t.tap("Close", 1);
-    await t.tap(/^Check in all/); await t.sees("All here"); await t.look("desk"); await t.done();
+    const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.confirm(); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Quinn T. is checked in."); await t.tap("Close", 1);
+    await t.tap(/^Check in all/); await t.sees("All here"); await t.look("desk");
+    await t.p.waitForTimeout(1500); const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !saved.includes("Quinn T."), "the check-in list is not in the saved screens"); await t.done();
+  },
+  async nurseMessage() {
+    const t = await person("phone"); await t.signIn("Morgan"); await t.menu("Camp"); await t.tap("Messages"); await t.pick("Camp nurse"); await t.fill("Message", "Riley has a bee sting plan."); await t.tap("Send"); await t.sees("Camp nurse"); await t.fill("Reply", "It is in the blue bag."); await t.tap("Send", 1); await t.sees("It is in the blue bag."); await t.look("nurse-message");
+    await t.p.waitForTimeout(1500); const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !/bee sting|blue bag/.test(saved), "messages to the nurse are not in the saved screens"); await t.done();
+  },
+  async olderMessages() {
+    const t = await person("phone"); await t.signIn("Dana"); await t.menu("Community"); await t.pick("Chats"); await t.tap(/^Directors lounge/); await t.sees("Does anyone have a spare canopy");
+    const first = t.p.getByText("Welcome to the Directors lounge. Ask anything here."); assert.equal(await first.count(), 0, "the chat opens on the newest messages");
+    for (let i = 0; i < 40 && !await first.count(); i++) { const more = t.seen(t.p.getByRole("button", { name: "Show older messages" })); if (await more.count()) await more.first().click().catch(() => {}); await t.p.waitForTimeout(150); }
+    await first.first().scrollIntoViewIfNeeded(); await t.look("older-messages"); await t.done();
   },
   async signInAndFirstChats() {
     const t = await person("phone"); await t.seen(t.p.getByRole("button", { name: "Sign in", exact: true })).first().click(); await t.sees("Choose someone to try"); await t.look("sign-in");
