@@ -198,9 +198,9 @@ export async function start() {
     const [e, c] = await Promise.all([keep.read<{ v: number; db: EventsDb }>("practice-events"), keep.read<{ v: number; day: string; db: CampDb }>("practice-camp")]);
     if (e?.v === 5) practice.events.load(e.db);
     // Practice camp is always on arrival day, so yesterday's copy is dropped.
-    if (c?.v === 3 && c.day === new Date().toDateString()) practice.camp.load(c.db);
+    if (c?.v === 4 && c.day === new Date().toDateString()) practice.camp.load(c.db);
     practice.events.onChange((db) => { void keep.write("practice-events", { v: 5, db }); });
-    practice.camp.onChange((db) => { void keep.write("practice-camp", { v: 3, day: new Date().toDateString(), db }); });
+    practice.camp.onChange((db) => { void keep.write("practice-camp", { v: 4, day: new Date().toDateString(), db }); });
   }
   outbox.load(JSON.parse(await sealed.getItem("waiting") ?? "[]") as Waiting[]);
   await openSaved();

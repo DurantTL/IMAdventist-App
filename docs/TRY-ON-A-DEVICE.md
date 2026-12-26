@@ -57,6 +57,8 @@ Pick a made-up person under sign-in, then check:
 - [ ] Morgan (parent): sign a child up for camp with the keyboard up. Slips and the health form open the website, so here they only say so
 - [ ] Kim (camp office): open a camper who has medicines. Check-in waits. Count them as Noel (camp nurse), then check the camper in as Kim
 - [ ] Two devices: open the event pass as Dana (club director) on one. On the other, scan it as Taylor (youth staff) at check-in
+- [ ] Kim (camp office): open Sky and Rowan, who each miss one answer, and Quinn, whose health form is not finished
+- [ ] Noel (camp nurse): open a whole health form and correct it with the keyboard up
 - [ ] Noel (camp nurse): record a medicine in airplane mode, then turn the signal back on
 - [ ] Me: larger words, dark colors, and turn on phone alerts. Practice mode sends none
 - [ ] Turn the device sideways. On the iPad, try split screen

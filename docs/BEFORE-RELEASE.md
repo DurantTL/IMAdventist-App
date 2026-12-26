@@ -7,7 +7,7 @@
 - [ ] Say who answers reported messages, and how fast
 - [ ] Say what happens to event photos after a community closes
 - [ ] Publish a privacy policy and terms, and set their addresses
-- [ ] Legal check: photo wording, the parent's permission for teen chat, slip and health form signatures, and typed names at camp check-in
+- [ ] Legal check: photo wording, camp's care statement, the parent's permission for teen chat, slip and health form signatures, and typed names at camp check-in
 - [ ] Say whether parents need a second step to open the camp health form on the website
 - [ ] Agree on one second-step length for both systems. The app proposes 15 minutes
 - [ ] Say whether a parent account can be linked to its children. My Family stays empty until then

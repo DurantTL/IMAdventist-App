@@ -101,7 +101,7 @@ const jobs = {
     await t.tap("Report"); await t.tick(/^Also hide everything/); await t.look("report"); await t.tap("Send report"); await t.p.waitForTimeout(500);
     await t.menu("Camp"); await t.tap("Open Riley’s summer"); await t.look("summer"); await t.tick(/^Bible/); await t.tap(/^Finish the health form/); await t.sees("In the real app this opens the website"); await t.tap("Back");
     await t.tap("Photos"); await t.sees("Canoe dock"); await t.tap("Take this picture down"); await t.tap("Yes, take it down for everyone"); await t.sees("The picture is down for every family."); await t.look("photos"); await t.tap("Back");
-    await t.tap("Sign up"); await t.pick("Another child"); await t.fill("First name", "Sample"); await t.fill("Last name", "Child"); await t.fill("Birth date", `1/2/${new Date().getFullYear() - 11}`); await t.pick("Female"); await t.look("camp-sign-up"); await t.pick(/^Junior 2/); await t.tap("Sign up"); await t.sees("That week is full, so they are on the waitlist.");
+    await t.tap("Sign up"); await t.pick("Another person"); await t.fill("First name", "Sample"); await t.fill("Last name", "Child"); await t.fill("Birth date", `1/2/${new Date().getFullYear() - 11}`); await t.pick("Female"); await t.look("camp-sign-up"); await t.pick(/^Junior 2/); await t.tap("Sign up"); await t.sees("That week is full, so they are on the waitlist.");
     await t.done();
   },
   async campDesk() {
@@ -117,11 +117,13 @@ const jobs = {
     // With no signal, a dose and an undo have their own names in the waiting list.
     await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back"); await t.menu("Health"); await t.tap("Undo last"); await t.sees(/An undo is waiting to send$/); await t.tap("Record one given"); await t.tap("Yes, one more was given"); await t.sees(/last one waiting to send$/);
     await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.sees("Medicine undone"); await t.sees("Medicine given"); await t.look("medicines-waiting"); await t.tap("Signal is back"); await t.sees("Everything has been sent."); await t.tap("Back"); await t.menu("Health");
-    await t.tap("Open a health form"); await t.fill("Name or cabin", "Sky"); await t.tap("Whole health form"); await t.sees("No deep water swimming"); await t.tap("Correct", 1); await t.fill("Food needs", "No dairy"); await t.fill("Why is it changing?", "The parent told me."); await t.look("correct-form"); await t.tap("Save correction"); await t.sees(/^The parent told me\. /); await t.look("whole-form");
+    await t.tap("Open a health form"); await t.fill("Name or cabin", "Sky"); await t.tap("Whole health form"); await t.sees("No deep water swimming"); await t.tap("Correct"); await t.fill("Food needs", "No dairy"); await t.look("correct-form"); await t.tap("Save correction"); await t.sees(/^Corrected by Noel Example/); await t.sees("Backup contact"); await t.look("whole-form");
     await t.menu("Arrive"); await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tick(/photo ID$/); await t.tick(/^Antibiotic/); await t.look("going-home"); await t.tap("Save as returned"); await t.sees("Returned.");
     await t.signIn("Kim"); await t.menu("Arrive"); await t.confirm(); await t.tap(/^Harper V/); for (let i = 0; i < 4; i++) await t.seen(t.p.getByRole("radio", { name: "No", exact: true })).nth(i).click();
-    await t.fill("Parent’s full name", "Sample Parent"); await t.look("check-in"); await t.tap("Check Harper in"); await t.sees("Harper is checked in.");
+    await t.sees(/^I give camp permission to care for Harper V/); await t.fill("Parent’s full name", "Sample Parent"); await t.look("check-in"); await t.tap("Check Harper in"); await t.sees("Harper is checked in.");
+    await t.tap(/^Quinn T/); await t.sees(/^The health form is not finished/); assert(await t.seen(t.p.getByRole("button", { name: "Check Quinn in" })).isDisabled(), "check-in waits for the health form"); await t.tap(/^Sky M/); await t.sees(/pictures of Sky M/); await t.look("missing-photo-choice");
     await t.pick("Going home"); await t.tap(/^Nova P/); await t.pick("Sample parent of Nova"); await t.tap("Send Nova home"); await t.sees("Check their photo ID first."); await t.tick(/photo ID$/); await t.fill("Person picking up", "Sample Parent"); await t.tap("Send Nova home"); await t.sees("Nova is signed out.");
+    await t.menu("Me"); await t.menu("Today"); await t.tap("Camp mail"); await t.tap("Write to a family"); await t.pick("Harper V."); await t.fill("Message", "Harper can call home on Wednesday."); await t.look("write-to-family"); await t.tap("Send"); await t.sees("Harper can call home on Wednesday.");
     await t.done();
   },
   async formKeptBehindSecondStep() {
@@ -149,7 +151,7 @@ const jobs = {
     await t.tap("Incident"); await t.pick("Injury"); await t.pick("Staff or a visitor"); await t.fill("What happened?", "A visitor tripped on the dock."); await t.fill("What did you do?", "First aid"); await t.look("incident"); await t.tap("Send report"); await t.sees("Sent to the camp director."); await t.done();
   },
   async nurseMessage() {
-    const t = await person("phone"); await t.signIn("Morgan"); await t.menu("Camp"); await t.tap("Messages"); await t.pick("Camp nurse"); await t.fill("Message", "Riley has a bee sting plan."); await t.tap("Send"); await t.sees("Camp nurse"); await t.fill("Reply", "It is in the blue bag."); await t.tap("Send", 1); await t.sees("It is in the blue bag."); await t.look("nurse-message");
+    const t = await person("phone"); await t.signIn("Morgan"); await t.menu("Camp"); await t.tap("Messages"); await t.pick("Camp nurse"); await t.pick("Riley"); await t.fill("Message", "Riley has a bee sting plan."); await t.tap("Send"); await t.sees("Camp nurse"); await t.fill("Reply", "It is in the blue bag."); await t.tap("Send", 1); await t.sees("It is in the blue bag."); await t.look("nurse-message");
     await t.p.waitForTimeout(1500); const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !/bee sting|blue bag/.test(saved), "messages to the nurse are not in the saved screens"); await t.done();
   },
   async olderMessages() {

@@ -9,7 +9,7 @@ import { Btn, Card, Chips, Field, Txt } from "@/ui/kit";
 import { useGoBack } from "@/ui/go-back";
 import { Screen } from "@/ui/shell";
 
-const words = { injury: "Injury", illness: "Illness", behavior: "Behavior", safety: "Safety", property: "Property", other: "Something else" } as const;
+const words = { injury: "Injury", illness: "Illness", behavior: "Behavior", safety: "Safety" } as const;
 export default function IncidentPage() { return <StepIn why="Sign in with your camp staff account."><StepUp system="camp" why="Camper lists need a second step."><Inside /></StepUp></StepIn>; }
 
 function Inside() {

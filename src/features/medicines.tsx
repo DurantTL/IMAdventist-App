@@ -12,7 +12,7 @@ export function CountMedicines({ camperId, name, onDone }: { camperId: string; n
   const save = useDo("camp", "countMedicines", { label: `Medicine count, ${name}`, done: "Counted." });
   const [counts, setCounts] = useState<Record<string, number>>({}), [rid] = useState(newRid);
   return (
-    <Loaded from={list}>{({ medicines }) => {
+    <Loaded from={list}>{({ medicines, countsSaved }) => {
       const left = medicines.filter((m) => !m.counted);
       if (!left.length) return <Txt soft>{medicines.length ? "Every medicine is counted." : "No medicines are on the form."}</Txt>;
       const set = (id: string, n: number) => setCounts({ ...counts, [id]: n });
@@ -20,26 +20,27 @@ export function CountMedicines({ camperId, name, onDone }: { camperId: string; n
         <View style={{ gap: 12 }}>
           <Txt soft>Count what was brought, or tap Not brought. Check-in waits for this.</Txt>
           {left.map((m) => <View key={m.id} style={s.between}><View style={s.flex}><Txt bold>{m.name}</Txt><Txt kind="small" soft>{m.dose} · {m.time}</Txt></View>{counts[m.id] === undefined ? <View style={{ flexDirection: "row", gap: 7 }}><Btn small label="Not brought" onPress={() => set(m.id, 0)} /><Btn small tone="navy" label="Count" onPress={() => set(m.id, 1)} /></View> : <Counter label={m.name} value={counts[m.id]!} onChange={(n) => set(m.id, n)} />}</View>)}
-          <Btn tone="gold" label="Save count" busy={save.busy} disabled={left.some((m) => counts[m.id] === undefined)} onPress={async () => { if (await save.run({ camperId, counts, rid, doneAt: now() })) onDone?.(); }} />
+          <Btn tone="gold" label="Save count" busy={save.busy} disabled={left.some((m) => counts[m.id] === undefined)} onPress={async () => { if (await save.run({ camperId, counts, seen: countsSaved, rid, doneAt: now() })) onDone?.(); }} />
         </View>
       );
     }}</Loaded>
   );
 }
 
-const times = ["8:00 AM", "12:00 PM", "6:00 PM", "9:00 PM", "As needed"].map((t) => [t, t] as const);
-/** A medicine the family brought that is not on the form. */
+/** At check-in, for a medicine the family brought that is not on the form. */
 export function AddMedicine({ camperId, name }: { camperId: string; name: string }) {
+  const times = useRead("camp", "arrival", { camperId }).data?.times ?? [];
   const add = useDo("camp", "addMedicine", { label: `Added medicine, ${name}`, done: "Medicine added." });
   const [m, setM] = useState<{ name: string; dose: string; time: string; brought: number; rid: string } | null>(null);
-  if (!m) return <Btn small icon="plus" label="Add one not on the form" onPress={() => setM({ name: "", dose: "", time: "8:00 AM", brought: 1, rid: newRid() })} />;
+  if (!m) return <Btn small icon="plus" label="Add one not on the form" onPress={() => setM({ name: "", dose: "", time: "", brought: 1, rid: newRid() })} />;
   return (
     <View style={{ gap: 12 }}>
-      <Field label="Name of the medicine" value={m.name} onChangeText={(v) => setM({ ...m, name: v })} maxLength={120} />
-      <Field label="Dose" value={m.dose} onChangeText={(v) => setM({ ...m, dose: v })} maxLength={120} />
-      <Chips label="Time" value={m.time} onChange={(v) => setM({ ...m, time: v })} options={times} />
+      <Field label="Name of the medicine" value={m.name} onChangeText={(v) => setM({ ...m, name: v })} maxLength={80} />
+      <Field label="Dose" value={m.dose} onChangeText={(v) => setM({ ...m, dose: v })} maxLength={80} />
+      <Chips label="Time" value={m.time} onChange={(v) => setM({ ...m, time: v })} options={times.map((t) => [t, t] as const)} />
       <View style={s.between}><Txt bold>How many were brought</Txt><Counter label="brought" value={m.brought} onChange={(n) => setM({ ...m, brought: Math.max(1, n) })} /></View>
-      <View style={{ flexDirection: "row", gap: 9 }}><Btn tone="navy" label="Add medicine" busy={add.busy} disabled={m.name.trim().length < 2 || !m.dose.trim()} onPress={async () => { if (await add.run({ camperId, ...m, doneAt: now() })) setM(null); }} /><Btn tone="link" label="Cancel" onPress={() => setM(null)} /></View>
+      <Txt soft>This changes the health form, so the parent signs it again.</Txt>
+      <View style={{ flexDirection: "row", gap: 9 }}><Btn tone="navy" label="Add medicine" busy={add.busy} disabled={m.name.trim().length < 2 || !m.dose.trim() || !m.time} onPress={async () => { if (await add.run({ camperId, ...m, doneAt: now() })) setM(null); }} /><Btn tone="link" label="Cancel" onPress={() => setM(null)} /></View>
     </View>
   );
 }

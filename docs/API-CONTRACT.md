@@ -1152,16 +1152,25 @@ Answer
     maxAge: integer
     startsOn: string
     endsOn: string
-    seatsLeft: integer
+    seatsLeft: { female: integer, male: integer }  // Each village has its own places
     open: boolean
     text: string
+    how: "app" | "website"  // `website` for a week people apply for. `webLink` opens it, and `signUp` answers `USE_WEBSITE`
+    household: boolean  // A grown-up in the family signs up before a child can
   }]
-  activities: [{ id: string, name: string, rule: string, minAge: integer, seatsLeft: integer }]
+  activities: [{
+    id: string
+    name: string
+    rule: string
+    minAge: integer
+    seatsLeft: { [id]: integer }  // Places left in each week, by week id
+  }]
   packing: [string]
   day: [{ time: string, title: string }]
   storeLimits: [integer]  // The daily store limits a family can choose. Whole dollars. 0 means no limit
   wording: {
     photo: { version: integer, text: string }
+    care: { version: integer, text: string }  // Camp's statement on care and emergency treatment. The parent reads it before typing their name at check-in
     health: string  // Who sees the health form
   }
 }
@@ -1169,17 +1178,25 @@ Answer
 
 ### `GET /news`
 
-**news**. News from camp for every family, newest first.
+**news**. News from camp, newest first: what is for everyone, and what is for a week this family is signed up for.
 
 Answer
 
 ```
-{ news: [{ id: string, title: string, text: string, when: string }] }
+{
+  news: [{
+    id: string
+    title: string
+    text: string
+    when: string
+    week: string  // The name of the week it is for. Empty when it is for everyone
+  }]
+}
 ```
 
 ### `GET /notices`
 
-**notices**. Camp's part of the bell list. The app shows it with IMAdventist's. Never name a health matter.
+**notices**. Camp's part of the bell list. The app shows it with IMAdventist's. Never name a health matter, or the nurse. Reword any camp text that does before it goes in a notice, an update or an alert.
 
 Answer
 
@@ -1189,13 +1206,7 @@ Answer
 
 ### `POST /notices/read`
 
-**readNotices**. Mark these read.
-
-Input
-
-```
-{ ids: [string] }
-```
+**readNotices**. Mark every camp notice read.
 
 Answer
 
@@ -1232,6 +1243,7 @@ Answer
     first: string
     name: string
     age: integer
+    grownUp: boolean  // A grown-up in a household week. They pick no activities
     picture: string  // The family's own picture of the child, an https address, or empty
     week: { id: string, name: string, startsOn: string, endsOn: string } | null
     waitlisted: boolean
@@ -1246,15 +1258,15 @@ Answer
     storeCents: integer
     dailyLimitCents: integer  // 0 means no limit
     purchases: [{ id: string, item: string, cents: integer, when: string }]
-    updates: [{ id: string, text: string, when: string }]  // Arrived, went home and other plain updates. Never name a health matter, or the nurse
-    owedCents: integer
+    updates: [{ id: string, text: string, when: string }]  // Arrived, went home and other plain updates. Never name a health matter, or the nurse. Reword any camp text that does
+    owedCents: integer  // Choices made on the website, such as rides or shirts, can change it
   }]
 }
 ```
 
 ### `POST /family/sign-ups`
 
-**signUp**. Sign a child up for a week, or join its waitlist. Camp works out the age on the first day. The app never fills in a name from IMAdventist. Payment happens on the camp website.
+**signUp**. Sign someone up for a week, or join its waitlist. Camp works out the age on the first day. In a `household` week a grown-up goes first. The app never fills in a name from IMAdventist. Payment, rides, shirts, family rooms and church questions stay on the camp website, and this request never records money as paid.
 
 Input
 
@@ -1278,7 +1290,7 @@ Answer
 
 ### `POST /family/children/:childId/activities`
 
-**chooseActivity**. Pick or drop an activity.
+**chooseActivity**. Pick or drop an activity. Grown-ups pick none.
 
 Input
 
@@ -1390,7 +1402,7 @@ Input
 
 ```
 {
-  to: string  // A named destination: health:<childId>, pay:<childId>, store:<childId>, home
+  to: string  // A named destination: health:<childId>, pay:<childId>, store:<childId>, apply:<weekId>, home
 }
 ```
 
@@ -1402,7 +1414,7 @@ Answer
 
 ### `GET /threads`
 
-**threads** (never saved on the device). Messages between a family and camp. Staff get the ones their job answers.
+**threads** (never saved on the device). Messages between a family and camp. Staff get the ones their job answers. Camp does not keep who has read one.
 
 Answer
 
@@ -1411,9 +1423,8 @@ Answer
   threads: [{
     id: string
     with: string
-    to: "office" | "nurse"  // Who at camp answers it
+    to: "office" | "nurse" | "director"  // Who at camp answers it
     about: string
-    unread: boolean
     messages: [{ id: string, mine: boolean, author: string, body: string, when: string }]
   }]
 }
@@ -1421,15 +1432,15 @@ Answer
 
 ### `POST /threads`
 
-**message** (never saved on the device when `to` is `nurse`; may be sent late, once per `rid`). Start a thread, or answer one. In an answer, `to` is the thread's own `to`.
+**message** (never saved on the device when `to` is `nurse`; may be sent late, once per `rid`). Start a thread, or answer one. Staff can start one with a camper's family. In an answer, `to` is the thread's own `to`.
 
 Input
 
 ```
 {
   threadId: string | null
-  childId: string | null
-  to: "office" | "nurse"
+  childId: string | null  // The camper it is about. Needed to start a thread
+  to: "office" | "nurse" | "director"
   body: string
   rid: string
 }
@@ -1443,7 +1454,7 @@ Answer
 
 ### `GET /staff/today`
 
-**today**. The camp day for staff.
+**today**. The camp day for staff. The app keeps this on the device, so a to-do never names a health matter.
 
 Answer
 
@@ -1473,10 +1484,10 @@ Answer
     status: "coming" | "here" | "home"
     arrived: string | null
     leftWith: string | null
-    missing: [string]
+    missing: [{ key: "signature" | "activity" | "photo" | "form", title: string }]  // What check-in still needs. The first three can be answered at the desk, in `filledIn`. `form` is an unfinished health form: the family finishes it on the website, and check-in waits
     medicines: { toCount: integer, toReturn: integer } | null  // How many are waiting, never which. Null for a job that may not see it
     pickup: [string] | null  // Null for a job that may not see it
-    care: { allergies: string, food: string, limits: string | null } | null  // Null for a job that may not see it. The kitchen gets allergies and food, and no limits
+    care: { allergies: string, food: string, limits: string | null } | null  // Null for a job that may not see it. The kitchen gets allergies and food, and no limits. An empty answer means it was not answered
   }]
 }
 ```
@@ -1504,12 +1515,14 @@ Answer
     brought: integer
     returned: boolean
   }]
+  countsSaved: integer  // How many times a count was saved for this camper
+  times: [string]  // The times a medicine can be given, from camp's list
 }
 ```
 
 ### `PUT /staff/campers/:camperId/medicines`
 
-**countMedicines** (health information; may be sent late, once per `rid`). Count every listed medicine, before check-in. 0 means it was not brought.
+**countMedicines** (health information; may be sent late, once per `rid`). Count every listed medicine, before check-in. 0 means it was not brought. Refused with `CONFLICT` when `seen` is out of date, so a late count cannot undo a newer one.
 
 Input
 
@@ -1517,8 +1530,9 @@ Input
 {
   camperId: string
   counts: { [id]: integer }
+  seen: integer  // The `countsSaved` on the screen when they counted
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 
@@ -1530,7 +1544,7 @@ Answer
 
 ### `POST /staff/campers/:camperId/medicines`
 
-**addMedicine** (health information; may be sent late, once per `rid`). Add a medicine the family brought that is not on the form. Nurse and camp director only.
+**addMedicine** (health information; may be sent late, once per `rid`). Add a medicine the family brought that is not on the form. Before check-in this changes the form, so the parent signs it again. Nurse and camp director only.
 
 Input
 
@@ -1539,10 +1553,10 @@ Input
   camperId: string
   name: string
   dose: string
-  time: string
+  time: string  // One of `times`
   brought: integer
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 
@@ -1563,7 +1577,7 @@ Input
   camperId: string
   medicineIds: [string]
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 
@@ -1575,19 +1589,24 @@ Answer
 
 ### `POST /staff/campers/:camperId/check-in`
 
-**checkIn** (health information; may be sent late, once per `rid`). Arrival: every missing answer, all four health questions and the parent's typed name. Refused while any medicine is not counted, whoever asks.
+**checkIn** (health information; may be sent late, once per `rid`). Arrival: every missing answer, all four health questions and the parent's typed name under camp's care statement. Refused while any medicine is not counted or the health form is not finished, whoever asks.
 
 Input
 
 ```
 {
   camperId: string
-  filledIn: { [id]: string }
+  filledIn: {
+    signature?: string  // The parent's typed name for the health form
+    activity?: string
+    photo?: { choice: "yes" | "no", version: integer }
+  }
   screening: [boolean]
   note: string
   signature: { name: string }
+  careVersion: integer  // The version of `wording.care` the parent read. Camp keeps it with the name
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 
@@ -1610,7 +1629,7 @@ Input
   idChecked: true
   signature: { name: string }
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 
@@ -1622,12 +1641,12 @@ Answer
 
 ### `POST /staff/campers/:camperId/undo`
 
-**undoArrival**. Undo the last check-in or check-out.
+**undoArrival**. Undo a check-in or a check-out. Refused with `CONFLICT` when that was not the last step.
 
 Input
 
 ```
-{ camperId: string }
+{ camperId: string, step: "checkIn" | "checkOut" }
 ```
 
 Answer
@@ -1655,7 +1674,7 @@ Answer
     time: string
     asNeeded: boolean
     givenToday: integer
-    allergies: string
+    allergies: string  // Empty means it was not answered
     status: "due" | "given" | "refused" | "missed"  // An as-needed medicine stays `due`
     when: string  // When the last dose that still counts was given, refused or missed. Never the time of an undo
   }]
@@ -1664,7 +1683,7 @@ Answer
 
 ### `POST /staff/medicines/:doseId`
 
-**recordDose** (health information; may be sent late, once per `rid`). Record one dose. Refused until the medicine is counted and the camper is checked in. A dose already recorded that day is refused, and so is an as-needed one when `seen` is out of date, so two tablets cannot give it twice.
+**recordDose** (health information; may be sent late, once per `rid`). Record one dose. The camper must be checked in, and `given` is refused until the medicine is counted. A dose already recorded that day is refused, and so is an as-needed one when `seen` is out of date, so two tablets cannot give it twice.
 
 Input
 
@@ -1675,7 +1694,7 @@ Input
   seen: integer  // The `givenToday` on the screen when it was tapped
   status: "given" | "refused" | "missed" | "due"  // `due` undoes the last entry. The one before it counts again, with its own time
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 
@@ -1711,7 +1730,7 @@ Answer
 
 ### `GET /staff/campers/:camperId/health`
 
-**form** (health information). The whole health form. Nurse and camp director only. Camp records who opened it and when.
+**form** (health information). The whole health form, with every answer. Nurse and camp director only. Camp records who opened it and when.
 
 Input
 
@@ -1728,30 +1747,30 @@ Answer
     allergies: string
     food: string
     limits: string
-    doNotGive: string
-    tetanus: string
-    insurance: string
-    notes: string
-    medicines: [{ id: string, name: string, dose: string, time: string }]
-  }
+    medicines: [{
+      id: string
+      name: string
+      dose: string
+      time: string
+      reason: string
+      how: string  // How it is taken
+      started: string
+    }]
+    sections: [{ title: string, answers: [{ question: string, answer: string }] }]  // Every other answer on the form, in camp's order: health history, parents and backup contacts, insurance, immunizations and agreements. Leave none out
+  }  // An empty answer means it was not answered, never "none"
   signed: string | null
-  corrections: [{ id: string, field: string, why: string, by: string, when: string }]
+  corrections: [{ id: string, by: string, when: string }]
 }
 ```
 
 ### `PUT /staff/campers/:camperId/health`
 
-**correctForm** (health information). Correct one answer. Camp keeps the old answer, who changed it, when and why.
+**correctForm** (health information). Correct these three answers, sent together. Camp keeps who and when, and asks the family to check. Nurse and camp director only.
 
 Input
 
 ```
-{
-  camperId: string
-  field: "allergies" | "food" | "limits" | "doNotGive" | "tetanus" | "insurance" | "notes"
-  value: string
-  why: string
-}
+{ camperId: string, allergies: string, food: string, limits: string }
 ```
 
 Answer
@@ -1762,7 +1781,7 @@ Answer
 
 ### `POST /staff/visits`
 
-**addVisit** (health information; may be sent late, once per `rid`). Add to the nurse log. The family's update says only that camp will call.
+**addVisit** (health information; may be sent late, once per `rid`). Add to the nurse log. Refused once the camper has gone home.
 
 Input
 
@@ -1771,9 +1790,9 @@ Input
   camperId: string
   text: string
   care: string  // One of `careGiven`
-  tellFamily: boolean
+  familyTold: boolean  // The family has already been told. This sends them nothing
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 
@@ -1807,12 +1826,12 @@ Input
 
 ```
 {
-  kind: "injury" | "illness" | "behavior" | "safety" | "property" | "other"
+  kind: "injury" | "illness" | "behavior" | "safety"
   camperId: string | null  // Null for a staff member or visitor
   what: string
   done: string
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 
@@ -1824,7 +1843,7 @@ Answer
 
 ### `POST /staff/behavior-notes`
 
-**behaviorNote** (health information; may be sent late, once per `rid`). Write only: the app never shows these again. The camp director and nurse read them in the camp system.
+**behaviorNote** (health information; may be sent late, once per `rid`). Counselors, the nurse and the camp director. Write only: the app never shows these again. The camp director and nurse read them in the camp system.
 
 Input
 
@@ -1833,7 +1852,7 @@ Input
   camperId: string
   text: string
   rid: string
-  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
 ```
 

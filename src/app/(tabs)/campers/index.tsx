@@ -14,10 +14,11 @@ function Inside() {
   const { campers, ...list } = useCampers();
   const { campRole, healthOff } = usePerson();
   const forms = !healthOff && (campRole === "nurse" || campRole === "director");
+  const notes = campRole === "nurse" || campRole === "director" || campRole === "counselor";
   const [q, setQ] = useState(""), [cabin, setCabin] = useState("all");
   const cabins = [...new Set(campers?.map((k) => k.cabin))].sort();
   return (
-    <Screen title="Campers" detail="You see what your camp job needs." end={<View style={{ gap: 7 }}><Btn small icon="alert" label="Incident" onPress={() => router.push("/campers/incident")} /><Btn small icon="doc" label="Behavior note" onPress={() => router.push("/campers/note")} /></View>}>
+    <Screen title="Campers" detail="You see what your camp job needs." end={<View style={{ gap: 7 }}><Btn small icon="alert" label="Incident" onPress={() => router.push("/campers/incident")} />{notes ? <Btn small icon="doc" label="Behavior note" onPress={() => router.push("/campers/note")} /> : null}</View>}>
       <Search label="Name or cabin" value={q} onChange={setQ} />
       <Chips label="Cabin" value={cabin} onChange={setCabin} options={[["all", "All"], ...cabins.map((n) => [n, n] as const)]} />
       <Loaded from={{ ...list, data: campers }}>{(all) => {
