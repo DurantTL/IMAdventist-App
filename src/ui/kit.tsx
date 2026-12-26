@@ -148,7 +148,8 @@ export function Field({ label, error, hint, area, ...input }: { label: string; e
 }
 export function Search({ value, onChange, label }: { value: string; onChange: (t: string) => void; label: string }) {
   const { c, scale } = useLook();
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, borderRadius: 999, borderWidth: 1.5, borderColor: c.edge, backgroundColor: c.card, paddingHorizontal: 16 }}><Icon name="find" size={21} color={c.soft} /><TextInput keyboardAppearance={c.dark ? "dark" : "light"} accessibilityLabel={label} placeholder={label} placeholderTextColor={c.soft} value={value} onChangeText={onChange} autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" style={{ flex: 1, minHeight: 46, fontFamily: font.regular, fontSize: 16 * scale, color: c.text, outlineWidth: 0 }} /></View>;
+  const reveal = useContext(Typing);
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, borderRadius: 999, borderWidth: 1.5, borderColor: c.edge, backgroundColor: c.card, paddingHorizontal: 16 }}><Icon name="find" size={21} color={c.soft} /><TextInput keyboardAppearance={c.dark ? "dark" : "light"} accessibilityLabel={label} placeholder={label} placeholderTextColor={c.soft} value={value} onChangeText={onChange} onFocus={() => reveal("start")} autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" style={{ flex: 1, minHeight: 46, fontFamily: font.regular, fontSize: 16 * scale, color: c.text, outlineWidth: 0 }} /></View>;
 }
 
 /* ---------- pictures ---------- */

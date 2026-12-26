@@ -60,13 +60,15 @@ export function Menu({ current, onPick }: { current: string; onPick: (t: Tab) =>
 const Logo = () => <View style={{ width: 40, height: 40, borderRadius: 11, backgroundColor: "#fff", padding: 3 }}><Image source={require("../../assets/images/logo.png")} style={{ flex: 1 }} contentFit="contain" accessible={false} /></View>;
 
 /* ---------- typing on a phone ---------- */
+/** The page or panel whose box was tapped last. A page under an open panel hears the keyboard too, and must stay where it is. */
+let typingIn: object | null = null;
+
 /** Scrolls like any page, and brings the box someone is typing in, with the button under it, above the keyboard. */
 export function KeyScroll({ children, ...more }: ScrollViewProps) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null), at = useRef(0), tall = useRef(0), typing = useRef<Caret>("start");
   const soon = useRef<ReturnType<typeof setTimeout>>(undefined), going = useRef({ to: 0, until: 0 });
   const look = useCallback(() => {
-    const box = isWeb || !Keyboard.isVisible() ? null : TextInput.State.currentlyFocusedInput(), page = scroll.current?.getInnerViewRef();
-    // A box on another page or panel is not inside this one, and then nothing moves.
+    const box = isWeb || typingIn !== scroll || !Keyboard.isVisible() ? null : TextInput.State.currentlyFocusedInput(), page = scroll.current?.getInnerViewRef();
     if (box && page) box.measureLayout(page, (_x, y, _w, h) => {
       // While the page is still moving, judge from where it will stop.
       const from = Date.now() < going.current.until ? going.current.to : at.current;
@@ -85,7 +87,7 @@ export function KeyScroll({ children, ...more }: ScrollViewProps) {
   // Moving from one box to the next sends several signs at once, the first of them about the old box. One look after the last is enough.
   const reveal = useCallback(() => { clearTimeout(soon.current); soon.current = setTimeout(look, 60); }, [look]);
   useEffect(() => () => clearTimeout(soon.current), []);
-  const asked = useCallback((caret: Caret) => { typing.current = caret; reveal(); }, [reveal]);
+  const asked = useCallback((caret: Caret) => { typingIn = scroll; typing.current = caret; reveal(); }, [reveal]);
   useEffect(() => { const up = Keyboard.addListener("keyboardDidShow", reveal); return () => up.remove(); }, [reveal]);
   return (
     <Typing.Provider value={asked}>
