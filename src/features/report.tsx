@@ -4,7 +4,7 @@ import { useDo } from "@/data/app";
 import { Btn, Check, Chips, Field, Txt } from "@/ui/kit";
 import { Sheet } from "@/ui/shell";
 
-export type Reported = { kind: "post"; id: string; author: { id: string; name: string } } | { kind: "message"; id: string; groupId: string; author: { id: string; name: string } };
+export type Reported = { author: { name: string } } & ({ kind: "post"; id: string; eventId: string } | { kind: "message"; id: string; groupId: string });
 const words = { CONDUCT: "Unkind", HARASSMENT: "Harassment", PRIVACY: "Shares private details", SPAM: "Spam", OTHER: "Something else" } as const;
 
 export function ReportSheet({ what, onClose }: { what: Reported | null; onClose: () => void }) {
@@ -14,8 +14,8 @@ export function ReportSheet({ what, onClose }: { what: Reported | null; onClose:
   const post = useDo("events", "reportPost"), message = useDo("events", "reportMessage", { done: null }), block = useDo("events", "block");
   if (!what) return null;
   const send = async () => {
-    const ok = what.kind === "post" ? await post.run({ postId: what.id, reason, detail }) : await message.run({ groupId: what.groupId, messageId: what.id, reason, detail });
-    if (ok && hide) await block.run({ personId: what.author.id, on: true });
+    const ok = what.kind === "post" ? await post.run({ eventId: what.eventId, postId: what.id, reason, detail }) : await message.run({ groupId: what.groupId, messageId: what.id, reason, detail });
+    if (ok && hide) await block.run({ from: what.kind === "post" ? { kind: "post", eventId: what.eventId, postId: what.id } : { kind: "message", groupId: what.groupId, messageId: what.id } });
     if (ok) { setDetail(""); setHide(false); onClose(); }
   };
   return (

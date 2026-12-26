@@ -3,7 +3,7 @@ import { router, type Href } from "expo-router";
 import { Platform } from "react-native";
 import { config } from "@/config";
 import { call, explain, say } from "@/data/app";
-import { linkOpen } from "@/data/areas";
+import { groupOpen, linkOpen } from "@/data/areas";
 import { keep } from "@/data/keep";
 import { closePopUps } from "@/ui/pop-up";
 
@@ -39,8 +39,11 @@ export async function turnOnAlerts(): Promise<boolean> {
     if (!(await N.requestPermissionsAsync()).granted) { say("Alerts are off for this app. Turn them on in your phone’s settings."); return false; }
     if (config.practice || Constants.appOwnership === "expo") { say("Alerts are allowed. Practice mode does not send any."); return true; }
     const { data } = await N.getDevicePushTokenAsync();
-    await call("events", "saveDevice", { platform: Platform.OS as "ios" | "android", token: String(data), on: true });
-    await keep.write("alert-device", { platform: Platform.OS, token: String(data) });
+    const device = { platform: Platform.OS as "ios" | "android", build: __DEV__ ? "test" as const : "store" as const, token: String(data) };
+    await call("events", "saveDevice", { ...device, on: true });
+    await keep.write("alert-device", device);
+    // Camp sends its own alerts. Someone with no camp account is turned away, and that is fine.
+    if (groupOpen("camp")) await call("camp", "saveDevice", { ...device, on: true }).catch(() => {});
     say("Alerts are on.");
     return true;
   } catch (e) { say(explain(e), true); return false; }

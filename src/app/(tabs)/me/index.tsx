@@ -2,7 +2,7 @@ import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { config } from "@/config";
-import { resetPractice, say, signOut, useDo, useRead, useWaiting } from "@/data/app";
+import { outbox, resetPractice, say, signOut, useDo, useRead, useWaiting } from "@/data/app";
 import { groupOpen } from "@/data/areas";
 import { usePerson } from "@/data/person";
 import { setPrefs, usePrefs } from "@/data/prefs";
@@ -33,7 +33,7 @@ export default function Me() {
   return (
     <Screen>
       <Loaded from={me}>{(d) => <>
-        <Card style={{ alignItems: "center", gap: 7, paddingVertical: 24 }}><Avatar name={d.name} size={104} /><Txt kind="h1" center>{d.name}</Txt><View><Pill tone="ok">{p.campRole && !p.both ? `Camp ${p.campRole}` : d.roleText}</Pill></View>{d.about ? <Txt center>{d.about}</Txt> : null}<View><Btn small label="Edit profile" onPress={() => setEdit(true)} /></View></Card>
+        <Card style={{ alignItems: "center", gap: 7, paddingVertical: 24 }}><Avatar name={d.name} size={104} /><Txt kind="h1" center>{d.name}</Txt><View><Pill tone="ok">{p.campRole && !p.both ? `Camp ${p.campRole}` : d.roleText}</Pill></View><View><Btn small label="Edit profile" onPress={() => setEdit(true)} /></View></Card>
         <Cols even>
           <View style={{ gap: 16 }}>
             <Card title="Mine">{[...more.map((t) => ({ t: t.label, icon: t.icon, href: t.href })), ...(groupOpen("events") ? [{ t: "My passes", icon: "pass", href: "/events/passes" }] : []), { t: "Alerts", icon: "bell", href: "/notices" }].map((x, i) => <Row key={x.href} first={i === 0} icon={x.icon} title={x.t} onPress={() => router.navigate(x.href as Href)} />)}{waiting.length ? <Row icon="clock" title="Waiting to send" badge={waiting.length} onPress={() => router.push("/waiting")} /> : null}</Card>
@@ -46,10 +46,10 @@ export default function Me() {
             <Card title="My account"><Btn label="Sign out" onPress={() => setLeave(true)} /><Btn tone="link" label="Delete my account" onPress={() => setRemove(true)} /></Card>
           </View>
         </Cols>
-        {edit ? <Edit about={d.about} phone={d.phone} onClose={() => setEdit(false)} /> : null}
+        {edit ? <Edit phone={d.phone} onClose={() => setEdit(false)} /> : null}
       </>}</Loaded>
       {me.data ? null : <Btn label="Sign out" onPress={() => setLeave(true)} />}
-      <Sheet open={leave} title="Sign out?" onClose={() => setLeave(false)}>{waiting.length ? <Txt bold>{count(waiting.length, "saved change has", "saved changes have")} not been sent. Signing out deletes them from this device.</Txt> : <Txt>What this device saved for you is cleared.</Txt>}<Btn wide tone={waiting.length ? "red" : "gold"} label={waiting.length ? "Sign out and delete them" : "Sign out"} onPress={async () => { setLeave(false); router.replace("/"); await signOut(); }} /></Sheet>
+      <Sheet open={leave} title="Sign out?" onClose={() => setLeave(false)}>{waiting.length ? <Txt bold>{count(waiting.length, "saved change has", "saved changes have")} not been sent. Signing out deletes them from this device.{waiting.some((w) => w.health) ? " Some of it is camp health work, so send it or write it down first." : ""}</Txt> : <Txt>What this device saved for you is cleared.</Txt>}{waiting.length ? <Btn wide tone="gold" label="Send them now" onPress={async () => { if (!await outbox.flush()) { setLeave(false); router.push("/waiting"); } }} /> : null}<Btn wide tone={waiting.length ? "red" : "gold"} label={waiting.length ? "Sign out and delete them" : "Sign out"} onPress={async () => { setLeave(false); router.replace("/"); await signOut(); }} /></Sheet>
       <Sheet open={remove} title="Delete my account" onClose={() => setRemove(false)}><Remove onDone={() => { setRemove(false); router.replace("/"); }} /></Sheet>
     </Screen>
   );
@@ -58,10 +58,10 @@ function Looks() {
   const prefs = usePrefs();
   return <Card title="How it looks"><Txt kind="label">Words</Txt><Chips label="Size of words" value={prefs.text} onChange={(text) => setPrefs({ text })} options={[["normal", "Normal"], ["large", "Large"], ["largest", "Largest"]]} /><Txt kind="label">Colors</Txt><Chips label="Colors" value={prefs.theme} onChange={(theme) => setPrefs({ theme })} options={[["auto", "Same as device"], ["light", "Light"], ["dark", "Dark"]]} /></Card>;
 }
-function Edit({ about, phone, onClose }: { about: string; phone: string; onClose: () => void }) {
+function Edit({ phone, onClose }: { phone: string; onClose: () => void }) {
   const save = useDo("events", "saveMe", { done: "Saved." });
-  const [a, setA] = useState(about), [t, setT] = useState(phone);
-  return <Sheet open title="Edit profile" onClose={onClose}><Field label="About me" hint="People at your events and in your groups can read this." area value={a} onChangeText={setA} maxLength={300} /><Field label="Mobile phone" hint="Only the conference sees it." value={t} onChangeText={setT} keyboardType="phone-pad" autoComplete="tel" /><Btn wide tone="gold" label="Save" busy={save.busy} onPress={async () => { if (await save.run({ about: a, phone: t })) onClose(); }} /></Sheet>;
+  const [t, setT] = useState(phone);
+  return <Sheet open title="Edit profile" onClose={onClose}><Field label="Mobile phone" hint="Only the conference sees it." value={t} onChangeText={setT} keyboardType="phone-pad" autoComplete="tel" /><Btn wide tone="gold" label="Save" busy={save.busy} onPress={async () => { if (await save.run({ phone: t })) onClose(); }} /></Sheet>;
 }
 function Remove({ onDone }: { onDone: () => void }) {
   const go = useDo("events", "deleteAccount");

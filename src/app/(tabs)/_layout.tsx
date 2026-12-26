@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
 import { useLook, useLayout } from "@/ui/theme";
-import { groupOpen } from "@/data/areas";
+import { groupOpen, useAreas } from "@/data/areas";
 import type { TabId } from "@/data/person";
 import { Menu } from "@/ui/shell";
 
@@ -11,6 +11,7 @@ const pages: TabId[] = ["index", "events", "community", "camp", "family", "club"
 export default function TabsLayout() {
   const { c } = useLook();
   const { nav } = useLayout();
+  const areas = useAreas();
   return (
     <Tabs backBehavior="history" screenOptions={{ headerShown: false, tabBarPosition: nav === "bar" ? "bottom" : "left", sceneStyle: { backgroundColor: c.bg }, tabBarHideOnKeyboard: true }}
       tabBar={({ state, emitter, navigateToTab }) => {
@@ -23,7 +24,7 @@ export default function TabsLayout() {
           if (route.key !== here.key && !e.defaultPrevented) navigateToTab(route.key);
         }} />;
       }}>
-      {pages.map((name) => <Tabs.Protected key={name} guard={groupOpen(name)}><Tabs.Screen name={name} /></Tabs.Protected>)}
+      {pages.map((name) => <Tabs.Protected key={name} guard={groupOpen(name, areas)}><Tabs.Screen name={name} /></Tabs.Protected>)}
     </Tabs>
   );
 }

@@ -10,8 +10,8 @@ import { Screen } from "@/ui/shell";
 import { useWebPage } from "@/ui/web-page";
 import { count, monthName, shortDay } from "@/ui/when";
 
-const said = { "not due yet": "Not due yet", "not submitted": "Not submitted", submitted: "Submitted", reviewed: "Reviewed" } as const;
-const kinds = { youth: "", adult: "Adult", staff: "Staff" } as const;
+const said = { "not due yet": "Not due yet", "not submitted": "Not submitted", submitted: "Submitted", reviewed: "Reviewed", other: "See the website" } as const;
+const kinds = { youth: "", adult: "Adult", staff: "Staff", other: "" } as const;
 
 export default function OneClub() {
   return <StepIn why="Sign in to see the clubs you look after."><StepUp why="Club records need a second step."><ClubView><Inside /></ClubView></StepUp></StepIn>;

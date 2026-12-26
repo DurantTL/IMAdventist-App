@@ -102,8 +102,9 @@ export function IconDot({ name, size = 42 }: { name: string; size?: number }) {
   const { c } = useLook();
   return <View style={{ width: size, height: size, borderRadius: size * 0.32, backgroundColor: c.greenSoft, alignItems: "center", justifyContent: "center" }}><Icon name={name} size={size * 0.5} color={c.greenText} /></View>;
 }
-export function Avatar({ name, size = 44, dim }: { name: string; size?: number; dim?: boolean }) {
+export function Avatar({ name, size = 44, dim, photo }: { name: string; size?: number; dim?: boolean; photo?: string }) {
   const { c } = useLook();
+  if (photo) return <Image source={picture(photo)} style={{ width: size, height: size, borderRadius: size / 2, opacity: dim ? 0.45 : 1 }} contentFit="cover" accessible={false} />;
   const art = portraits(name);
   if (art) return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: "#dbe9ee", opacity: dim ? 0.45 : 1 }}>{art(size)}</View>;
   const words = name.trim().split(/\s+/);
