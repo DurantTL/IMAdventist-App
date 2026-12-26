@@ -16,7 +16,9 @@ export default function Clubs() {
   return <StepIn why="Sign in to see the clubs you look after."><StepUp why="Club records need a second step."><ClubView><Inside /></ClubView></StepUp></StepIn>;
 }
 const kinds = [["all", "All"], ["pathfinder", "Pathfinder"], ["adventurer", "Adventurer"]] as const;
-const pastDue = (c: AreaClub) => c.months.filter((m) => m.pastDue).map((m) => monthName(m.month)).reverse();
+const pastDue = (c: AreaClub) => c.months.filter((m) => m.pastDue).reverse();
+/** Each kind of report once, with its months. */
+const behindOn = (c: AreaClub) => [...new Set(pastDue(c).map((m) => m.report))].map((r) => `${r} for ${pastDue(c).filter((m) => m.report === r).map((m) => monthName(m.month)).join(", ")} is past due`).join(". ");
 
 function Inside() {
   const router = useRouter();
@@ -36,7 +38,7 @@ function Inside() {
           <Cols>
             <View style={{ gap: 16 }}>
               <Card title={behind.length ? "Needs attention" : "Nothing is past due"}>
-                {behind.length ? <View>{behind.map((c, i) => <Row key={c.id} first={i === 0} icon="alert" title={c.name} detail={`${c.report} for ${pastDue(c).join(", ")} is past due`} onPress={() => open(c)} />)}</View> : <Empty>Every report that was due is in.</Empty>}
+                {behind.length ? <View>{behind.map((c, i) => <Row key={c.id} first={i === 0} icon="alert" title={c.name} detail={behindOn(c)} onPress={() => open(c)} />)}</View> : <Empty>Every report that was due is in.</Empty>}
               </Card>
               <Search label="Club or church" value={q} onChange={setQ} />
               {new Set(all.map((c) => c.kind)).size > 1 ? <Chips label="Kind of club" value={kind} onChange={setKind} options={kinds} /> : null}

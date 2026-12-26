@@ -166,13 +166,21 @@ const jobs = {
     await t.done();
   },
   async office() {
-    const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.confirm(); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Quinn T. is checked in."); await t.tap("Close", 1);
-    await t.tap(/^Check in all/); await t.sees("All here"); await t.look("desk");
-    await t.p.waitForTimeout(1500); const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !saved.includes("Quinn T."), "the check-in list is not in the saved screens"); await t.done();
+    const t = await person("tablet"); await t.signIn("Taylor"); await t.menu("Office"); await t.confirm(); await t.tap(/^Honors Weekend/); await t.tap("Scan"); await t.look("scan"); await t.fill("Or type the pass code", "IMA:R-1042-2"); await t.seen(t.p.getByRole("button", { name: "Check in", exact: true })).last().click(); await t.sees("Checked in: Quinn T."); await t.tap("Close", 1);
+    await t.tap(/^Check in all/); await t.sees("All here"); await t.sees("Must see someone at the desk first"); await t.look("desk");
+    // The list kept for no signal holds this event and no lodging, and goes at sign-out.
+    const kept = () => t.p.evaluate(() => localStorage.getItem("desk-list") ?? ""); assert.match(await kept(), /Honors Weekend/); assert.doesNotMatch(await kept(), /Dorm room|IMA:|Women/);
+    await t.p.waitForTimeout(1500); const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !saved.includes("Quinn T."), "the check-in list is not in the saved screens");
+    await t.signIn("Dana"); assert.equal(await kept(), "", "the check-in list goes at sign-out"); await t.done();
   },
   async directorAttendance() {
     const t = await person("phone"); await t.signIn("Dana"); await t.menu("My Club"); await t.confirm(); await t.sees("Who’s here today"); await t.look("club");
-    await t.seen(t.p.getByRole("checkbox")).first().click(); await t.tap("Save attendance"); await t.sees("Attendance saved.");
+    await t.seen(t.p.getByRole("checkbox")).first().click(); await t.tap("Save attendance"); await t.sees("Attendance saved."); await t.pick("Riverton Adventurers"); await t.pick("Parade practice"); await t.sees("0 of 5"); await t.look("two-meetings");
+    // With no signal each meeting waits by itself, and shows what was marked.
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back"); await t.menu("My Club");
+    await t.tick(/^Jordan R/); await t.tap("Save attendance"); await t.sees("Waiting to send"); await t.sees(/^1 of 5 marked here/);
+    await t.pick("Adventurer meeting"); await t.sees("4 of 5"); await t.tick(/^Remy S/); await t.tap("Save attendance"); await t.sees(/^5 of 5 marked here/); await t.look("meetings-waiting");
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Signal is back"); await t.sees("Everything has been sent."); await t.tap("Back"); await t.menu("My Club"); await t.sees("5 of 5"); await t.pick("Parade practice"); await t.sees("1 of 5");
     await t.menu("Community"); await t.pick("Feed"); while (await t.seen(t.p.getByRole("button", { name: "Show older posts" })).count()) { await t.tap("Show older posts"); await t.p.waitForTimeout(400); } await t.look("older-posts"); await t.done();
   },
   async staffNotes() {
@@ -200,12 +208,13 @@ const jobs = {
   ...Object.fromEntries(["small", "tablet"].map((size) => [`manyClubs ${size}`, async () => {
     const t = await person(size); await t.signIn("Jamie"); await t.sees("Check on your clubs"); await t.tap("See the clubs"); await t.confirm(); await t.sees("Pathfinder clubs · 3");
     assert.equal(await t.seen(t.p.getByText(/Oak Bend/)).count(), 0, "an area coordinator sees only their ministry");
-    await t.tap(/^Maple Hollow Pathfinders\. Monthly Record for/); await t.sees("Fern A."); await t.look("one-club"); await t.tap("Back");
-    await t.fill("Club or church", "cedar"); await t.tap(/^Cedar Hill Pathfinders\. Cedar/); await t.sees("5 people signed up");
+    await t.tap(/^Maple Hollow Pathfinders\. Monthly Record for/); await t.sees("Fern A."); await t.sees(/On the waitlist/); await t.look("one-club"); await t.tap("Back");
+    await t.fill("Club or church", "cedar"); await t.tap(/^Cedar Hill Pathfinders\. Cedar/); await t.sees(/5 people signed up, not confirmed yet/);
     const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !saved.includes("Ari P."), "member names are not in the saved screens");
     await t.tap("Back"); await t.signIn("Reese"); await t.menu("Clubs"); await t.confirm(); await t.sees("Look at the clubs"); await t.look("start-view");
     assert.equal(await t.seen(t.p.getByText(/Cedar Hill/)).count(), 0, "no clubs before the view starts");
     await t.tap("Start two-hour view"); await t.sees(/^View only until/); await t.pick("Adventurer"); await t.sees(/^Prairie Lane/); await t.look("every-club");
+    if (size === "small") { await t.menu("Me"); await t.pick("Largest"); await t.menu("Clubs"); await t.sees(/^View only until/); await t.seen(t.p.getByText(/^View only until/)).scrollIntoViewIfNeeded(); const stop = await t.seen(t.p.getByRole("button", { name: "Stop viewing" })).boundingBox(); assert(stop.x + stop.width <= 290, "the buttons stay inside the yellow bar"); if (process.env.SHOTS) await t.p.screenshot({ path: `${process.env.SHOTS}/club-view-largest.png` }); await t.menu("Me"); await t.pick("Normal"); await t.menu("Clubs"); }
     await t.tap(/^Prairie Lane/); await t.sees("Lane B."); await t.tap("Stop viewing"); await t.sees("Look at the clubs"); assert.equal(await t.seen(t.p.getByText("Lane B.")).count(), 0, "names go when the view ends");
     await t.tap("Start two-hour view"); await t.sees("Lane B."); await t.tap("Back"); await t.menu("Home"); await t.sees("2 clubs have a report past due");
     await t.done();

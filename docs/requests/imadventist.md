@@ -28,8 +28,15 @@ answer `NOT_AVAILABLE` and the app hides it.
 **Later, for leaders over many clubs** (a new part of the proposal, not agreed yet): three roles in `me` (`areaCoordinator`,
 `youthAdmin`, `clubsAdmin`; one person can hold several), `areaClubs` and `areaClub`, and `desks`, the events a person may check people in for. The
 check-in list needs the second step, and carries no money or pass codes. A youth admin starts the same recorded
-two-hour, view-only view as on the website first (`clubView`, `startClubView`, `stopClubView`). Each follows what
+two-hour, view-only view as on the website first (`clubView`, `startClubView`, `stopClubView`). Starting again ends the old
+view and gives a new two hours. The view ends with the staff sign-in, so that part waits on the sign-in choice. Each follows what
 that role can already see on the website. These people sign in there in different ways, so this waits on the sign-in choice.
+
+**Changed after your second review.** Check-in sends the time it was made and gets an answer for each person, and a person can be
+marked "must see someone at the desk". Each month names its own report. A club with several teams shows the sign-up that is
+furthest along: confirmed, submitted, waitlisted, draft, then cancelled. A word the app doesn't know reads as `other`.
+Attendance names the meeting note it changes, and a second note for a day is made on the website. A mark already in the
+honor record is locked. The phone keeps the check-in list for the last event opened, until that event ends.
 
 **Please tell us** which shapes don't fit what you have, whether a parent account can be linked to its children yet, and anything
 in the contract that breaks one of your rules. Say so in the project and not in a public issue if it is about security.

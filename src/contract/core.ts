@@ -19,6 +19,8 @@ export type Op<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType>
   unsaved?: true | Record<string, string>;
   /** May wait on the device without a signal. Its input has a `rid`; the system does each rid once. */
   offline?: true;
+  /** Kept on the phone for one event only, so it works with no signal. `src/data/desk-list.ts` says what is kept and when it goes. */
+  oneEvent?: true;
   /** Works without signing in. */
   open?: true;
 };

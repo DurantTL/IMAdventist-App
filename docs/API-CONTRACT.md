@@ -192,7 +192,7 @@ Answer
     endsAt: string
     place: string
     label: string
-    status: "submitted" | "confirmed" | "waitlisted" | "cancelled"
+    status: "submitted" | "confirmed" | "waitlisted" | "cancelled" | "other"
     people: [{
       id: string
       name: string
@@ -233,7 +233,7 @@ Answer
   endsAt: string
   place: string
   label: string
-  status: "submitted" | "confirmed" | "waitlisted" | "cancelled"
+  status: "submitted" | "confirmed" | "waitlisted" | "cancelled" | "other"
   people: [{
     id: string
     name: string
@@ -764,8 +764,13 @@ Answer
     id: string
     name: string
     kind: "pathfinder" | "adventurer" | "other"
-    members: [{ id: string, name: string, level: string, present: boolean, slip: boolean }]
-    attendanceVersion: integer  // Goes up each time today's attendance is saved
+    members: [{ id: string, name: string, level: string, slip: boolean }]
+    meetings: [{
+      id: string
+      title: string
+      version: string  // Changes each time this note is saved, such as the time it was last saved
+      present: [string]  // Members marked here
+    }]  // Today's meeting notes. Empty when there is none yet
     signups: [{ id: string, version: integer, child: string, level: string, by: string, relation: string }]
     record: { month: string, status: "not started" | "started" | "sent" | "reviewed" | "other" }
     packet: { eventId: string, eventName: string, ready: integer, total: integer } | null
@@ -775,7 +780,7 @@ Answer
 
 ### `PUT /clubs/:clubId/attendance`
 
-**attendance** (needs the second step; may be sent late, once per `rid`). Who is at today's meeting: the whole list each time. Answer 409 `CONFLICT` when someone else saved since that version.
+**attendance** (needs the second step; may be sent late, once per `rid`). Who is at today's meeting: the whole list each time. Answer 409 `CONFLICT` when someone else saved since that version, or when a new note is asked for and the day has one.
 
 Input
 
@@ -783,7 +788,8 @@ Input
 {
   clubId: string
   day: string  // YYYY-MM-DD
-  version: integer  // The `attendanceVersion` this was based on
+  meetingId: string | null  // The note this is for. Empty makes the first note of the day. A second one is made on the website
+  version: string  // The `version` of that note this was based on, or empty for a new one
   members: [{ id: string, present: boolean }]  // Everyone on the list, here or not
   rid: string
 }
@@ -842,7 +848,7 @@ Answer
 
 ### `POST /area/view`
 
-**startClubView** (needs the second step). Starts the same two-hour, view-only coordinator view as the website, and records who started it and when. Starting again while one is running keeps its end time. Signing out ends it, and so does losing the role.
+**startClubView** (needs the second step). Starts the same two-hour, view-only coordinator view as the website, and records who started it and when. Starting again ends the running view and gives a new two hours. Signing out ends it, and so does losing the role. It also ends with the staff sign-in, and how the app learns of that waits on the sign-in choice.
 
 Answer
 
@@ -878,9 +884,9 @@ Answer
     church: string  // Empty when no church is on file
     kind: "pathfinder" | "adventurer" | "other"
     members: integer  // Everyone on the roster: young people, adults and staff
-    report: string  // Which monthly report this club sends: Monthly Record or Adventurer report
     months: [{
       month: string  // YYYY-MM
+      report: string  // Which report the club sends for this month: Monthly Record or Adventurer report
       status: "not due yet" | "not submitted" | "submitted" | "reviewed" | "other"  // A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else
       pastDue: boolean  // Not submitted, and its due date has passed. A report that came in after its due date is not past due
     }]  // The last few months, newest first
@@ -888,8 +894,8 @@ Answer
       eventId: string
       name: string
       startsAt: string
-      status: "not registered" | "submitted" | "confirmed" | "other"
-      going: integer
+      status: "confirmed" | "submitted" | "waitlisted" | "draft" | "cancelled" | "not registered" | "other"  // A club can have several teams. The first of these that any team has wins: confirmed, submitted, waitlisted, draft, cancelled
+      going: integer  // People on the club's submitted and confirmed registrations
     } | null  // The next published club event, and this club's registration for it
   }]
 }
@@ -914,9 +920,9 @@ Answer
   church: string  // Empty when no church is on file
   kind: "pathfinder" | "adventurer" | "other"
   members: integer  // Everyone on the roster: young people, adults and staff
-  report: string  // Which monthly report this club sends: Monthly Record or Adventurer report
   months: [{
     month: string  // YYYY-MM
+    report: string  // Which report the club sends for this month: Monthly Record or Adventurer report
     status: "not due yet" | "not submitted" | "submitted" | "reviewed" | "other"  // A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else
     pastDue: boolean  // Not submitted, and its due date has passed. A report that came in after its due date is not past due
   }]  // The last few months, newest first
@@ -924,8 +930,8 @@ Answer
     eventId: string
     name: string
     startsAt: string
-    status: "not registered" | "submitted" | "confirmed" | "other"
-    going: integer
+    status: "confirmed" | "submitted" | "waitlisted" | "draft" | "cancelled" | "not registered" | "other"  // A club can have several teams. The first of these that any team has wins: confirmed, submitted, waitlisted, draft, cancelled
+    going: integer  // People on the club's submitted and confirmed registrations
   } | null  // The next published club event, and this club's registration for it
   list: [{
     id: string
@@ -938,7 +944,7 @@ Answer
 
 ### `GET /family`
 
-**family**. A parent's own children: progress, slips and what is next. A teen gets their own record. No health information. A slip can hold medical questions, so it is read and signed on the website (`slip:<slipId>`) and only its title and state come here. Parents see nothing until they can be linked to a child.
+**family**. A parent's own children: progress, slips and what is next. A teen gets their own record. No health information. A slip can hold medical questions, so it is read and signed on the website (`slip:<slipId>`) and only its title and state come here. The website has no signed-in page for it yet. Parents see nothing until they can be linked to a child.
 
 Answer
 
@@ -975,14 +981,20 @@ Answer
     place: string
     seats: integer
     marking: "open" | "locked"
-    students: [{ id: string, name: string, club: string, mark: "none" | "here" | "done" }]
+    students: [{
+      id: string
+      name: string
+      club: string
+      mark: "none" | "here" | "done"
+      locked: boolean  // Already in the honor record, so it can't change here
+    }]
   }]
 }
 ```
 
 ### `POST /classes/:classId/marks`
 
-**markStudent** (needs the second step; may be sent late, once per `rid`). Mark a student here or finished, while `marking` is open.
+**markStudent** (needs the second step; may be sent late, once per `rid`). Mark a student here or finished, while `marking` is open and the student is not `locked`.
 
 Input
 
@@ -1008,7 +1020,7 @@ Answer
 
 ### `GET /desk/:eventId`
 
-**desk** (needs the second step). The check-in list, for an event in `desks` only. No money and no pass codes: the system reads a scanned pass itself.
+**desk** (needs the second step). The check-in list, for an event in `desks` only. No money and no pass codes: the system reads a scanned pass itself. The phone keeps this list for the last event opened, to work with no signal: names, parties and check-in state only. It goes when the event ends, at sign-out, and when this request is refused.
 
 Input
 
@@ -1020,35 +1032,53 @@ Answer
 
 ```
 {
-  eventName: string
+  event: { id: string, name: string, place: string, startsAt: string, endsAt: string }
   parties: [{
     id: string
     label: string
     lodging: string
-    people: [{ id: string, name: string, checkedInAt: string | null }]
+    people: [{
+      id: string
+      name: string
+      checkedInAt: string | null
+      seeDesk: boolean  // This person must see someone at the desk first. It never says why
+    }]
   }]
 }
 ```
 
 ### `POST /desk/:eventId/check-ins`
 
-**deskCheckIn** (needs the second step; may be sent late, once per `rid`). Check people in by list or by a scanned pass.
+**deskCheckIn** (needs the second step; may be sent late, once per `rid`). Check people in by list or by a scanned pass, with an answer for each person. One in a party can be turned down while the rest go in. A check-in made before a staff correction, but sent after it, is `not done` and changes nothing.
 
 Input
 
 ```
-{ eventId: string, personIds?: [string], pass?: string, rid: string }
+{
+  eventId: string
+  personIds?: [string]
+  pass?: string
+  doneAt: string  // When it was done at the desk. It may arrive later
+  rid: string
+}
 ```
 
 Answer
 
 ```
-{ names: [string], already: boolean }
+{
+  people: [{
+    id: string
+    name: string
+    result: "in" | "already" | "see desk" | "not done"
+    why: string  // For `not done`, in plain words. Otherwise empty
+  }]
+}
 ```
 
 ### `POST /desk/:eventId/undo`
 
-**deskUndo** (needs the second step). Undo a check-in.
+**deskUndo** (needs the second step). Undo a check-in. This is a staff correction: a check-in made before it can't bring the old state back.
 
 Input
 

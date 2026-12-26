@@ -30,15 +30,20 @@ function Inside() {
 function One({ club }: { club: Club }) {
   const web = useWebPage();
   const save = useDo("events", "attendance", { label: `Attendance, ${club.name}`, done: "Attendance saved." }), answer = useDo("events", "answerSignup");
-  const waiting = useWaiting("attendance").some((w) => w.input.clubId === club.id);
-  const saved = club.members.filter((m) => m.present).map((m) => m.id);
-  // Marks not saved yet, and the version they started from. When someone else saves first, theirs shows instead.
-  const [here, setHere] = useState<{ version: number; ids: string[] } | null>(null);
-  const late = !!here && here.version !== club.attendanceVersion;
-  const now = here && !late ? here.ids : saved;
-  const missing = club.members.filter((m) => !m.slip).length;
+  // A day can have more than one meeting, each with its own note.
+  const [pick, setPick] = useState<string | null>(null);
+  const note = club.meetings.find((m) => m.id === pick) ?? club.meetings[0];
   const today = new Date();
   const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  // Attendance for this meeting that still has to send. It shows as marked, and can change again once it is sent.
+  const waiting = useWaiting("attendance").find((w) => !w.refused && w.input.clubId === club.id && w.input.day === day && w.input.meetingId === (note?.id ?? null));
+  const sending = waiting && (waiting.input.members as { id: string; present: boolean }[]).filter((m) => m.present).map((m) => m.id);
+  const saved = sending ?? note?.present ?? [], version = note?.version ?? "";
+  // Marks not saved yet, and the version they started from. When someone else saves first, theirs shows instead.
+  const [here, setHere] = useState<{ version: string; ids: string[] } | null>(null);
+  const late = !!here && here.version !== version;
+  const now = here && !late ? here.ids : saved;
+  const missing = club.members.filter((m) => !m.slip).length;
   const reply = async (x: Club["signups"][number], accept: boolean) => {
     try { await answer.ask({ clubId: club.id, signupId: x.id, version: x.version, accept }); } catch (e) { if (e instanceof Refusal && e.code === "USE_WEBSITE") await web("club:signups"); }
   };
@@ -47,9 +52,11 @@ function One({ club }: { club: Club }) {
       <View style={{ gap: 16 }}>
         {club.signups.map((x) => <Card key={x.id} title={`${x.child} wants to join`}><Txt soft>{x.level} · asked by {x.by}, {x.relation.toLowerCase()}</Txt><View style={{ flexDirection: "row", gap: 9 }}><Btn tone="gold" label="Accept" busy={answer.busy} onPress={() => reply(x, true)} /><Btn label="Decline" busy={answer.busy} onPress={() => reply(x, false)} /></View></Card>)}
         <Card title="Who’s here today" end={<Pill tone={waiting ? "warn" : undefined}>{waiting ? "Waiting to send" : `${now.length} of ${club.members.length}`}</Pill>}>
+          {club.meetings.length > 1 ? <Chips label="Which meeting" value={note!.id} onChange={(id) => { setPick(id); setHere(null); }} options={club.meetings.map((m) => [m.id, m.title] as const)} /> : null}
+          {waiting ? <Txt soft>{`${now.length} of ${club.members.length} marked here. You can change it once it sends.`}</Txt> : null}
           {late ? <Txt>Someone else saved attendance just now. This is what they saved.</Txt> : null}
-          <Grid min={210}>{club.members.map((m) => <Toggle key={m.id} on={now.includes(m.id)} label={m.name} detail={m.level} onPress={() => setHere({ version: club.attendanceVersion, ids: now.includes(m.id) ? now.filter((x) => x !== m.id) : [...now, m.id] })} />)}</Grid>
-          <Btn tone="gold" label="Save attendance" busy={save.busy} disabled={!here || late || waiting} onPress={async () => { if (await save.run({ clubId: club.id, day, version: club.attendanceVersion, members: club.members.map((m) => ({ id: m.id, present: now.includes(m.id) })), rid: newRid() })) setHere(null); }} />
+          <Grid min={210}>{club.members.map((m) => <Toggle key={m.id} on={now.includes(m.id)} label={m.name} detail={m.level} disabled={!!waiting} onPress={() => setHere({ version, ids: now.includes(m.id) ? now.filter((x) => x !== m.id) : [...now, m.id] })} />)}</Grid>
+          <Btn tone="gold" label="Save attendance" busy={save.busy} disabled={!here || late || !!waiting} onPress={async () => { if (await save.run({ clubId: club.id, day, meetingId: note?.id ?? null, version, members: club.members.map((m) => ({ id: m.id, present: now.includes(m.id) })), rid: newRid() })) setHere(null); }} />
         </Card>
       </View>
       <View style={{ gap: 16 }}>
