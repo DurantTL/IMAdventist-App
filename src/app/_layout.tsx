@@ -10,6 +10,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { useColorScheme, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { config } from "@/config";
 import { maySave, persister, queries, start } from "@/data/app";
@@ -35,7 +36,7 @@ export default function Root() {
   if (!up) return <View style={{ flex: 1, backgroundColor: "#003b5c" }} />;
   const base = dark ? DarkTheme : DefaultTheme;
   return (
-    <SafeAreaProvider>
+    <GestureHandlerRootView><SafeAreaProvider>
       <PersistQueryClientProvider client={queries} persistOptions={{ persister, maxAge: 7 * 86_400_000, buster: `${config.practice ? "practice" : "live"}-${config.version}`, dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === "success" && maySave(q.queryKey), shouldDehydrateMutation: () => false } }}>
         <Look.Provider value={look}>
           <ThemeProvider value={{ ...base, colors: { ...base.colors, background: c.bg, card: c.card, text: c.text, primary: c.green, border: c.line } }}>
@@ -50,6 +51,6 @@ export default function Root() {
           </ThemeProvider>
         </Look.Provider>
       </PersistQueryClientProvider>
-    </SafeAreaProvider>
+    </SafeAreaProvider></GestureHandlerRootView>
   );
 }

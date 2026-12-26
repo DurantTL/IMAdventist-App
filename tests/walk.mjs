@@ -35,7 +35,7 @@ async function person(size, more = {}) {
       await t.tap("Sign in"); await t.tap(new RegExp(`^${name}`)); await seen(p.getByRole("button", { name: /Open my page$/ })).first().waitFor(); await p.waitForTimeout(300);
     },
     confirm: () => t.tap("Confirm it’s me"),
-    async draw() { const b = await seen(p.getByLabel(/^Signature box/)).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + 40, r.y + 80); await p.mouse.down(); for (let i = 1; i < 8; i++) await p.mouse.move(r.x + 40 + i * 18, r.y + 80 + (i % 2 ? -25 : 25)); await p.mouse.up(); },
+    async draw() { const b = await seen(p.getByLabel(/^Signature box/)).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + 40, r.y + 80); await p.mouse.down(); for (let i = 1; i < 8; i++) await p.mouse.move(r.x + 40 + i * 18, r.y + 80 + (i % 2 ? -25 : 25)); await p.mouse.up(); await seen(p.getByRole("button", { name: "Clear and sign again" })).waitFor(); const line = await b.locator("path").getAttribute("d"); assert(line.split("L").length > 5 && /L[\d.]+ (5|10)\d/.test(line), `the signature is drawn: ${line}`); },
     /** Nothing runs off the side, and nothing is too small to tap. */
     async look(name) {
       looks++;
