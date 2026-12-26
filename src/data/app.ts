@@ -154,14 +154,14 @@ export const newRid = () => Crypto.randomUUID();
  * Runs one thing a person asked for. Work that may wait goes to the outbox when there is no signal,
  * and `null` comes back so the screen can say it is waiting rather than done.
  */
-export function useDo<S extends SystemName, K extends keyof Contracts[S] & string>(system: S, name: K, options: { label?: string; done?: string | null } = {}) {
+export function useDo<S extends SystemName, K extends keyof Contracts[S] & string>(system: S, name: K, options: { label?: string | ((input: In<Contracts[S], K>) => string); done?: string | null } = {}) {
   const op = opOf(system, name);
   const m = useMutation({
     mutationFn: async (input: In<Contracts[S], K>): Promise<Out<Contracts[S], K> | null> => {
       // Whoever pressed the button, even if someone else signs in before this finishes.
       const person = who();
       const wait = () => {
-        outbox.add({ id: (input as { rid: string }).rid, person: person!, system, name, input: input as Record<string, unknown>, label: options.label ?? "Your change", health: staysOff(op, input) });
+        outbox.add({ id: (input as { rid: string }).rid, person: person!, system, name, input: input as Record<string, unknown>, label: (typeof options.label === "function" ? options.label(input) : options.label) ?? "Your change", health: staysOff(op, input) });
         return null;
       };
       // Earlier work goes first, so nothing arrives out of order.

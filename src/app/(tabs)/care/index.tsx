@@ -42,11 +42,13 @@ function Inside() {
   );
 }
 
+// What the waiting list calls each entry. No camper is named there.
+const waits = { given: "Medicine given", refused: "Medicine refused", missed: "Medicine missed", due: "Medicine undone" } as const;
 const words = { given: "Given", refused: "Refused", missed: "Missed" } as const;
 function Round() {
   const { c } = useLook();
   const round = useRead("camp", "round", {}, { every: 20_000 });
-  const record = useDo("camp", "recordDose", { label: "Medicine" });
+  const record = useDo("camp", "recordDose", { label: (d) => waits[d.status] });
   const waiting = useWaiting("recordDose");
   // One answer at a time for each dose, however fast the taps come.
   const saving = useRef(new Set<string>());
