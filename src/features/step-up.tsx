@@ -1,19 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
-import { driverFor, finishStep, steppedUp, useSession } from "@/data/session";
+import { driverFor, finishStep, useMayShow, useSession } from "@/data/session";
+import type { SystemName } from "@/sign-in/types";
 import { explain, say } from "@/data/app";
 import { Btn, Card, Field, IconDot, Txt } from "@/ui/kit";
 import { Covered, Screen } from "@/ui/shell";
 
 /**
  * Rosters and health information ask who is holding the phone. The system checks again for itself.
+ * Camp pages open right away and ask only once camp says it needs the step.
  * When the second step runs out, the page is covered and not closed, so a half-finished form is still there after.
  */
-export function StepUp({ children, why, back }: { children: ReactNode; why: string; back?: boolean }) {
+export function StepUp({ children, why, back, system = "events" }: { children: ReactNode; why: string; back?: boolean; system?: SystemName }) {
   const session = useSession();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const ok = steppedUp(session);
+  const ok = useMayShow(system);
   // Who has opened this page. Someone else signing in starts it fresh.
   const [opened, setOpened] = useState<string | null>(null);
   if (ok && session && opened !== session.personId) setOpened(session.personId);

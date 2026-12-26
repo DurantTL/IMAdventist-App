@@ -11,20 +11,36 @@ project agrees to it.
 - **The system decides.** Every request is checked on the server. The app hides buttons only to be tidy.
 - **Input.** Parts of the path come from the input. The rest is the query for `GET` and a JSON body for everything else.
 - **A "no".** Any 4xx answer is `{ "error": { "code": "...", "message": "..." } }`. The message is shown to the person as it
-  is, so write it in plain language. Codes the app acts on: `SIGN_IN_REQUIRED` (401), `STEP_UP_REQUIRED` (403),
-  `AGREEMENT_REQUIRED` and `CONDUCT_REQUIRED` (409), `USE_WEBSITE` (409).
+  is, so write it in plain language. Codes the app acts on:
+
+  | Code | Status | What the app does |
+  | --- | --- | --- |
+  | `SIGN_IN_REQUIRED` | 401 | Renews the sign-in once, then asks the person to sign in |
+  | `SIGN_IN_STEP_REQUIRED`, `ACCOUNT_ON_HOLD` | 403 | Shows the message. Unsent work is kept and tried again later |
+  | `STEP_UP_REQUIRED` | 403 | Asks for the second step, then asks again |
+  | `CLUB_VIEW_REQUIRED` | 403 | Closes the club pages and offers to start a view |
+  | `NOT_AVAILABLE` | 404 | Hides that part of the app until the next sign-in |
+  | `AGREEMENT_REQUIRED`, `CONDUCT_REQUIRED` | 409 | Shows the message |
+  | `USE_WEBSITE` | 409 | Opens the website page for it |
+  | `CONFLICT` | 409 | Shows the message and loads what is there now |
+  | `RATE_LIMITED` | 429 | Waits as long as `Retry-After` says before asking that system anything |
+
+- **Parts that are not on yet.** Feature switches can start off. Answer 404 `NOT_AVAILABLE` until a part is ready.
 - **Sent late.** An input with a `rid` may arrive long after it was made, or twice. Do each `rid` once for each person and
-  give the same kind of answer again.
-- **Second step.** Anything marked health information or second step needs a recent second step. Without one, answer
-  `STEP_UP_REQUIRED`.
+  give the first answer again. Late work can be refused, such as for another day or after someone else did it. The app
+  shows the person the message and keeps the work on a list until they have dealt with it.
+- **Second step.** It counts for 15 minutes. What is marked second step always needs one. For health information the system
+  decides: the app asks for the second step when the answer is `STEP_UP_REQUIRED`.
 - **Changes.** Adding a field is safe. Removing or renaming one needs a new version, because old apps stay on phones.
+  Where a list says `other`, an old app reads a new word as that. Camp health requests have no such fallback, so a new
+  word there needs a new version too.
 - **Health information never moves from one system to the other.** The app never copies it across.
 
 ## IMAdventist: events, clubs and community
 
 ### `GET /me`
 
-**me**. The signed-in person and what they do here. Roles decide which buttons show; the system still checks every request.
+**me**. The signed-in person and what they do here. Roles decide which buttons show; the system still checks every request. Leave out `parent` until a parent can be linked to a child. How conference staff jobs are listed waits on the sign-in choice.
 
 Answer
 
@@ -32,7 +48,6 @@ Answer
 {
   id: string
   name: string
-  about: string
   email: string
   phone: string
   roles: ["director" | "parent" | "teen" | "teacher" | "music" | "staff" | "areaCoordinator" | "youthAdmin" | "clubsAdmin"]
@@ -43,12 +58,12 @@ Answer
 
 ### `PUT /me`
 
-**saveMe**. Edit the short profile.
+**saveMe**. Change my phone number.
 
 Input
 
 ```
-{ about: string, phone: string }
+{ phone: string }
 ```
 
 Answer
@@ -59,7 +74,7 @@ Answer
 
 ### `DELETE /me`
 
-**deleteAccount**. Starts account deletion from inside the app. Both app stores require this.
+**deleteAccount**. Starts account deletion from inside the app. Both app stores require this. Answer `NOT_AVAILABLE` until it is decided which records are kept.
 
 Answer
 
@@ -69,7 +84,7 @@ Answer
 
 ### `GET /home`
 
-**home**. What needs this person, most urgent first. Leave out anything about clubs a leader looks after: the app adds that itself from `areaClubs`, after the second step.
+**home**. New work for the website. What needs this person, most urgent first. Leave out anything about clubs a leader looks after: the app adds that itself from `areaClubs`, after the second step.
 
 Answer
 
@@ -108,10 +123,11 @@ Answer
     startsAt: string
     endsAt: string
     timezone: string
-    image: string  // An https address, or the name of a picture that ships in the app
+    image: string  // An https address, or empty. Practice data names a picture that ships in the app
     summary: string
     priceText: string
-    registration: "open" | "soon" | "closed" | "full"
+    registration: "open" | "soon" | "waitlist" | "closed" | "full"
+    registerHere: boolean  // False when sign-up needs the website's form. Every event starts that way
     communityOpen: boolean
     myRegistrationId: string | null
   }]
@@ -138,15 +154,24 @@ Answer
   startsAt: string
   endsAt: string
   timezone: string
-  image: string  // An https address, or the name of a picture that ships in the app
+  image: string  // An https address, or empty. Practice data names a picture that ships in the app
   summary: string
   priceText: string
-  registration: "open" | "soon" | "closed" | "full"
+  registration: "open" | "soon" | "waitlist" | "closed" | "full"
+  registerHere: boolean  // False when sign-up needs the website's form. Every event starts that way
   communityOpen: boolean
   myRegistrationId: string | null
-  lodging: [{ id: string, label: string, left: integer | null }]
+  lodging: [{
+    id: string
+    label: string
+    left: integer | null  // Empty when the number is not known or not shared
+  }]
   schedule: [{ id: string, day: string, time: string, title: string, place: string }]
-  pages: [{ id: string, title: string, body: string }]
+  pages: [{
+    id: string
+    title: string
+    blocks: [any]  // Plain words, in order. The app leaves out a type it does not know
+  }]
   webUrl: string
 }
 ```
@@ -164,25 +189,27 @@ Answer
     eventId: string
     eventName: string
     startsAt: string
+    endsAt: string
     place: string
     label: string
     status: "submitted" | "confirmed" | "waitlisted" | "cancelled"
     people: [{
       id: string
       name: string
-      pass: string  // What the pass QR code holds
+      pass: string  // What the pass QR code holds, or empty when there is no pass yet
       checkedInAt: string | null
     }]
     lodging: string
-    totalCents: integer
-    paidCents: integer
+    totalCents: integer | null  // Both amounts are empty when someone else is billed
+    paidCents: integer | null
+    payText: string  // Who pays, in words, such as Your church is billed. Empty when the amounts say it
   }]
 }
 ```
 
 ### `POST /events/:eventId/registrations`
 
-**register**. A simple sign-up. When an event needs its full form, answer 409 USE_WEBSITE and the app opens the website form signed in.
+**register**. A simple sign-up, for an event with `registerHere`. For any other, answer 409 `USE_WEBSITE` and the app opens the website form. Start with that answer for every event.
 
 Input
 
@@ -203,18 +230,20 @@ Answer
   eventId: string
   eventName: string
   startsAt: string
+  endsAt: string
   place: string
   label: string
   status: "submitted" | "confirmed" | "waitlisted" | "cancelled"
   people: [{
     id: string
     name: string
-    pass: string  // What the pass QR code holds
+    pass: string  // What the pass QR code holds, or empty when there is no pass yet
     checkedInAt: string | null
   }]
   lodging: string
-  totalCents: integer
-  paidCents: integer
+  totalCents: integer | null  // Both amounts are empty when someone else is billed
+  paidCents: integer | null
+  payText: string  // Who pays, in words, such as Your church is billed. Empty when the amounts say it
 }
 ```
 
@@ -226,7 +255,7 @@ Input
 
 ```
 {
-  to: string  // A named destination, never a raw address: pay:<registrationId>, register:<eventId>, club:roster, club:reports, club:forms, club:money, music, records, area:records, area:club:<clubId>, youth. The system picks the page that fits the person's role
+  to: string  // A named destination, never a raw address: pay:<registrationId>, register:<eventId>, slip:<slipId>, requests, club:roster, club:reports, club:signups, club:forms, club:money, music, records, area:records, area:club:<clubId>, youth. The system picks the page that fits the person's role
 }
 ```
 
@@ -238,12 +267,12 @@ Answer
 
 ### `GET /community`
 
-**feed**. Posts from the communities this person belongs to, newest first, pinned on top. Posts by blocked people are left out.
+**feed**. One page of posts from the communities this person belongs to, newest first. Pinned posts come first, on the first page only. Posts by blocked people are left out.
 
 Input
 
 ```
-{ eventId?: string, topic?: "GENERAL" | "QUESTIONS" | "RIDES" | "PRAYER" }
+{ eventId?: string, topic?: "GENERAL" | "QUESTIONS" | "RIDES" | "PRAYER", before?: string }
 ```
 
 Answer
@@ -252,10 +281,12 @@ Answer
 {
   posts: [{
     id: string
-    author: { id: string, name: string }
+    author: { name: string }
     isOwn: boolean
-    body: string
+    body: string  // Empty unless `state` is shown
     createdAt: string
+    state: "shown" | "deleted" | "hidden"
+    edited: boolean
     eventId: string
     eventName: string
     topic: "GENERAL" | "QUESTIONS" | "RIDES" | "PRAYER"
@@ -266,24 +297,35 @@ Answer
     canReply: boolean
     replies: [{
       id: string
-      author: { id: string, name: string }
+      author: { name: string }
       isOwn: boolean
-      body: string
+      body: string  // Empty unless `state` is shown
       createdAt: string
+      state: "shown" | "deleted" | "hidden"
+      edited: boolean
     }]
   }]
-  spaces: [{ eventId: string, name: string, closesAt: string, conduct: string, accepted: boolean }]
+  olderThan: string | null  // Send this as `before` to get the next page. Empty on the last page
+  spaces: [{
+    eventId: string
+    name: string
+    closesAt: string
+    paused: boolean  // Staff have paused new posts. Reading still works
+    conduct: string
+    conductVersion: integer
+    accepted: boolean  // This person accepted this version
+  }]
 }
 ```
 
 ### `POST /community/:eventId/conduct`
 
-**acceptConduct**. Accept the community rules once before posting.
+**acceptConduct**. Accept this version of the community rules before posting. Answer 409 `CONFLICT` when the rules have changed since.
 
 Input
 
 ```
-{ eventId: string }
+{ eventId: string, version: integer }
 ```
 
 Answer
@@ -314,14 +356,14 @@ Answer
 { ok: true }
 ```
 
-### `POST /community/posts/:postId/amen`
+### `POST /community/:eventId/posts/:postId/amen`
 
 **amen**. Say or take back Amen.
 
 Input
 
 ```
-{ postId: string, on: boolean }
+{ eventId: string, postId: string, on: boolean }
 ```
 
 Answer
@@ -330,14 +372,14 @@ Answer
 { ok: true }
 ```
 
-### `DELETE /community/posts/:postId`
+### `DELETE /community/:eventId/posts/:postId`
 
 **deletePost**. Delete my own post or reply.
 
 Input
 
 ```
-{ postId: string }
+{ eventId: string, postId: string }
 ```
 
 Answer
@@ -346,14 +388,19 @@ Answer
 { ok: true }
 ```
 
-### `POST /community/posts/:postId/report`
+### `POST /community/:eventId/posts/:postId/report`
 
 **reportPost**. Send a post to the people who review reports.
 
 Input
 
 ```
-{ postId: string, reason: "CONDUCT" | "HARASSMENT" | "PRIVACY" | "SPAM" | "OTHER", detail: string }
+{
+  eventId: string
+  postId: string
+  reason: "CONDUCT" | "HARASSMENT" | "PRIVACY" | "SPAM" | "OTHER"
+  detail: string
+}
 ```
 
 Answer
@@ -379,9 +426,11 @@ Answer
     lastAt: string | null
     muted: boolean
     closed: boolean
+    needsParent: boolean  // True for a teen until a parent gives permission. The group shows, and does not open
   }]
   open: [{ id: string, name: string, description: string, requested: boolean }]
-  agreement: { version: integer, body: string, accepted: boolean }
+  agreement: { version: integer, body: string, accepted: boolean } | null  // Empty when there is none to accept
+  notices: [{ id: string, group: string, text: string, appeal: string }]  // What this person must know about a group, such as a message that was taken down. `appeal` says how to ask for another look, or is empty
 }
 ```
 
@@ -450,7 +499,7 @@ Answer
   memberCount: integer
   pinned: [{
     id: string
-    author: { id: string, name: string }
+    author: { name: string }
     isOwn: boolean
     createdAt: string
     state: "shown" | "deleted" | "hidden"
@@ -462,7 +511,7 @@ Answer
   }]  // Every pinned message, oldest first, whichever page it is on
   messages: [{
     id: string
-    author: { id: string, name: string }
+    author: { name: string }
     isOwn: boolean
     createdAt: string
     state: "shown" | "deleted" | "hidden"
@@ -621,17 +670,38 @@ Answer
 Answer
 
 ```
-{ people: [{ id: string, name: string }] }
+{
+  people: [{
+    id: string  // The block, not the person
+    name: string
+  }]
+}
 ```
 
 ### `POST /blocks`
 
-**block**. Hide a person's posts and messages from me. Both app stores require this for posts by users.
+**block**. Hide everything by whoever wrote this post or message. No person's id is sent to the phone. Both app stores require blocking for posts by users.
 
 Input
 
 ```
-{ personId: string, on: boolean }
+{ from: any }
+```
+
+Answer
+
+```
+{ ok: true }
+```
+
+### `DELETE /blocks/:blockId`
+
+**unblock**. Show that person again.
+
+Input
+
+```
+{ blockId: string }
 ```
 
 Answer
@@ -642,7 +712,7 @@ Answer
 
 ### `GET /notices`
 
-**notices**. The bell list.
+**notices**. New work for the website. The bell list, newest first.
 
 Answer
 
@@ -652,7 +722,13 @@ Answer
 
 ### `POST /notices/read`
 
-**readNotices**. Mark all read.
+**readNotices**. Mark these read. One that came in while the list was open stays new.
+
+Input
+
+```
+{ ids: [string] }
+```
 
 Answer
 
@@ -662,12 +738,12 @@ Answer
 
 ### `PUT /devices`
 
-**saveDevice**. The phone's Apple or Google alert address. An alert says only that something is new, never the words or a name.
+**saveDevice**. The phone's Apple or Google alert address. `test` means Apple's test alert service. An alert says only that something is new, never the words or a name.
 
 Input
 
 ```
-{ platform: "ios" | "android", token: string, on: boolean }
+{ platform: "ios" | "android", build: "test" | "store", token: string, on: boolean }
 ```
 
 Answer
@@ -687,10 +763,11 @@ Answer
   clubs: [{
     id: string
     name: string
-    kind: "pathfinder" | "adventurer"
+    kind: "pathfinder" | "adventurer" | "other"
     members: [{ id: string, name: string, level: string, present: boolean, slip: boolean }]
-    signups: [{ id: string, child: string, level: string, by: string, relation: string }]
-    record: { month: string, status: "not started" | "started" | "sent" | "reviewed" }
+    attendanceVersion: integer  // Goes up each time today's attendance is saved
+    signups: [{ id: string, version: integer, child: string, level: string, by: string, relation: string }]
+    record: { month: string, status: "not started" | "started" | "sent" | "reviewed" | "other" }
     packet: { eventId: string, eventName: string, ready: integer, total: integer } | null
   }]
 }
@@ -698,12 +775,18 @@ Answer
 
 ### `PUT /clubs/:clubId/attendance`
 
-**attendance** (needs the second step; may be sent late, once per `rid`). Who is at today's meeting.
+**attendance** (needs the second step; may be sent late, once per `rid`). Who is at today's meeting: the whole list each time. Answer 409 `CONFLICT` when someone else saved since that version.
 
 Input
 
 ```
-{ clubId: string, day: string, present: [string], rid: string }
+{
+  clubId: string
+  day: string  // YYYY-MM-DD
+  version: integer  // The `attendanceVersion` this was based on
+  members: [{ id: string, present: boolean }]  // Everyone on the list, here or not
+  rid: string
+}
 ```
 
 Answer
@@ -714,12 +797,12 @@ Answer
 
 ### `POST /clubs/:clubId/signups/:signupId`
 
-**answerSignup** (needs the second step). Accept or decline a child's sign-up.
+**answerSignup** (needs the second step). Accept or decline a child's sign-up. Answer 409 `CONFLICT` when it changed since that version, or 409 `USE_WEBSITE` when it must be finished on the website.
 
 Input
 
 ```
-{ clubId: string, signupId: string, accept: boolean }
+{ clubId: string, signupId: string, version: integer, accept: boolean }
 ```
 
 Answer
@@ -730,12 +813,12 @@ Answer
 
 ### `POST /clubs/:clubId/slip-reminder`
 
-**remindSlips** (needs the second step). Remind the club's own families whose permission slip is missing.
+**remindSlips** (needs the second step). Later: the app has no button for this yet. Remind the club's own families whose permission slip for one outing is missing.
 
 Input
 
 ```
-{ clubId: string }
+{ clubId: string, eventId: string }
 ```
 
 Answer
@@ -793,19 +876,19 @@ Answer
     id: string
     name: string
     church: string  // Empty when no church is on file
-    kind: "pathfinder" | "adventurer"
+    kind: "pathfinder" | "adventurer" | "other"
     members: integer  // Everyone on the roster: young people, adults and staff
-    report: "Monthly Record" | "Adventurer report"  // Which monthly report this club sends
+    report: string  // Which monthly report this club sends: Monthly Record or Adventurer report
     months: [{
       month: string  // YYYY-MM
-      status: "not due yet" | "not submitted" | "submitted" | "reviewed"  // A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else
+      status: "not due yet" | "not submitted" | "submitted" | "reviewed" | "other"  // A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else
       pastDue: boolean  // Not submitted, and its due date has passed. A report that came in after its due date is not past due
     }]  // The last few months, newest first
     next: {
       eventId: string
       name: string
       startsAt: string
-      status: "not registered" | "submitted" | "confirmed"
+      status: "not registered" | "submitted" | "confirmed" | "other"
       going: integer
     } | null  // The next published club event, and this club's registration for it
   }]
@@ -829,25 +912,25 @@ Answer
   id: string
   name: string
   church: string  // Empty when no church is on file
-  kind: "pathfinder" | "adventurer"
+  kind: "pathfinder" | "adventurer" | "other"
   members: integer  // Everyone on the roster: young people, adults and staff
-  report: "Monthly Record" | "Adventurer report"  // Which monthly report this club sends
+  report: string  // Which monthly report this club sends: Monthly Record or Adventurer report
   months: [{
     month: string  // YYYY-MM
-    status: "not due yet" | "not submitted" | "submitted" | "reviewed"  // A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else
+    status: "not due yet" | "not submitted" | "submitted" | "reviewed" | "other"  // A saved draft is `not submitted`. `reviewed` is a staff mark: send it to a clubs administrator only, and `submitted` to everyone else
     pastDue: boolean  // Not submitted, and its due date has passed. A report that came in after its due date is not past due
   }]  // The last few months, newest first
   next: {
     eventId: string
     name: string
     startsAt: string
-    status: "not registered" | "submitted" | "confirmed"
+    status: "not registered" | "submitted" | "confirmed" | "other"
     going: integer
   } | null  // The next published club event, and this club's registration for it
   list: [{
     id: string
     name: string
-    as: "youth" | "adult" | "staff"
+    as: "youth" | "adult" | "staff" | "other"
     level: string  // Class level, or empty
   }]
 }
@@ -855,7 +938,7 @@ Answer
 
 ### `GET /family`
 
-**family**. A parent's own children: progress, slips and what is next. A teen gets their own record. No health information.
+**family**. A parent's own children: progress, slips and what is next. A teen gets their own record. No health information. A slip can hold medical questions, so it is read and signed on the website (`slip:<slipId>`) and only its title and state come here. Parents see nothing until they can be linked to a child.
 
 Answer
 
@@ -869,38 +952,15 @@ Answer
     requirementsDone: integer
     requirements: integer
     honors: [string]
-    slips: [{ id: string, title: string, due: string, text: string, signedAt: string | null, signedBy: string }]
+    slips: [{ id: string, title: string, due: string, signedAt: string | null, signedBy: string }]
     next: [{ id: string, title: string, when: string }]
   }]
 }
 ```
 
-### `POST /slips/:slipId/sign`
-
-**signSlip** (may be sent late, once per `rid`). Sign a permission slip.
-
-Input
-
-```
-{
-  slipId: string
-  signature: {
-    name: string
-    drawing: string  // SVG path data drawn with a finger, or empty when typed only
-  }
-  rid: string
-}
-```
-
-Answer
-
-```
-{ ok: true }
-```
-
 ### `GET /classes`
 
-**classes**. A teacher's classes with students, or a teen's own classes with an empty list of students.
+**classes** (needs the second step). A teacher's classes with students, or a teen's own classes with an empty list of students.
 
 Answer
 
@@ -914,6 +974,7 @@ Answer
     when: string
     place: string
     seats: integer
+    marking: "open" | "locked"
     students: [{ id: string, name: string, club: string, mark: "none" | "here" | "done" }]
   }]
 }
@@ -921,7 +982,7 @@ Answer
 
 ### `POST /classes/:classId/marks`
 
-**markStudent** (may be sent late, once per `rid`). Mark a student here or finished.
+**markStudent** (needs the second step; may be sent late, once per `rid`). Mark a student here or finished, while `marking` is open.
 
 Input
 
@@ -1003,7 +1064,7 @@ Answer
 
 ### `GET /review`
 
-**review**. Reported posts and messages, and people asking to join a group. Conference staff only.
+**review** (needs the second step). Reported posts and messages, and people asking to join a group. Conference staff only.
 
 Answer
 
@@ -1018,13 +1079,13 @@ Answer
     at: string
     deletedByAuthor: boolean
   }]
-  requests: [{ id: string, name: string, group: string, role: string, screening: "current" | "not current" }]
+  requests: [{ id: string, name: string, group: string, role: string }]
 }
 ```
 
 ### `POST /review/reports/:reportId`
 
-**closeReport**. Keep the post up, or take it down.
+**closeReport** (needs the second step). Keep the post up, or take it down.
 
 Input
 
@@ -1038,14 +1099,14 @@ Answer
 { ok: true }
 ```
 
-### `POST /review/requests/:requestId`
+### `POST /review/requests/:requestId/decline`
 
-**answerRequest**. Approve or decline. The website keeps the record check; answer 409 USE_WEBSITE when a person must be matched there first.
+**declineRequest** (needs the second step). Decline. Approving always happens on the website (`requests`), where the person is matched to their record.
 
 Input
 
 ```
-{ requestId: string, approve: boolean }
+{ requestId: string }
 ```
 
 Answer
@@ -1058,7 +1119,7 @@ Answer
 
 ### `GET /me`
 
-**me**. Whether this person has a camp family account, and their camp job if any.
+**me**. Whether this is a camp family account, or a camp job. One account is never both. Camp has no request to delete an account yet: it must first decide which records it keeps.
 
 Answer
 
@@ -1068,12 +1129,13 @@ Answer
   name: string
   family: boolean
   role: "director" | "office" | "nurse" | "counselor" | "kitchen" | "store" | null
+  healthOff: boolean  // True when camp has turned the health tools off. The app hides them
 }
 ```
 
 ### `GET /info`
 
-**info** (no sign-in needed). Public camp information.
+**info** (no sign-in needed). Public camp information, with the exact wording a family is asked to agree to.
 
 Answer
 
@@ -1097,7 +1159,64 @@ Answer
   activities: [{ id: string, name: string, rule: string, minAge: integer, seatsLeft: integer }]
   packing: [string]
   day: [{ time: string, title: string }]
+  storeLimits: [integer]  // The daily store limits a family can choose. Whole dollars. 0 means no limit
+  wording: {
+    photo: { version: integer, text: string }
+    health: string  // Who sees the health form
+  }
 }
+```
+
+### `GET /news`
+
+**news**. News from camp for every family, newest first.
+
+Answer
+
+```
+{ news: [{ id: string, title: string, text: string, when: string }] }
+```
+
+### `GET /notices`
+
+**notices**. Camp's part of the bell list. The app shows it with IMAdventist's. Never name a health matter.
+
+Answer
+
+```
+{ notices: [{ id: string, text: string, at: string, read: boolean, link: string }] }
+```
+
+### `POST /notices/read`
+
+**readNotices**. Mark these read.
+
+Input
+
+```
+{ ids: [string] }
+```
+
+Answer
+
+```
+{ ok: true }
+```
+
+### `PUT /devices`
+
+**saveDevice**. The phone's Apple or Google alert address. `test` means Apple's test alert service. An alert says only that something is new.
+
+Input
+
+```
+{ platform: "ios" | "android", build: "test" | "store", token: string, on: boolean }
+```
+
+Answer
+
+```
+{ ok: true }
 ```
 
 ### `GET /family/children`
@@ -1113,19 +1232,21 @@ Answer
     first: string
     name: string
     age: integer
+    picture: string  // The family's own picture of the child, an https address, or empty
     week: { id: string, name: string, startsOn: string, endsOn: string } | null
     waitlisted: boolean
     cabin: string
     stage: "none" | "before" | "at" | "after"
-    steps: [{ key: "signup" | "health" | "activities" | "photo", title: string, detail: string, done: boolean }]
+    steps: [{ key: "signup" | "health" | "activities" | "photo", title: string, detail: string, done: boolean }]  // `health` says only whether the form is finished, never what is in it
     activityIds: [string]
+    activityLimit: integer  // How many this child may pick
     packed: [string]
     pickup: [string]
     photos: "yes" | "no" | "unanswered"
     storeCents: integer
     dailyLimitCents: integer  // 0 means no limit
     purchases: [{ id: string, item: string, cents: integer, when: string }]
-    updates: [{ id: string, text: string, when: string }]  // Arrived, went home and other plain updates. Never health details.
+    updates: [{ id: string, text: string, when: string }]  // Arrived, went home and other plain updates. Never name a health matter, or the nurse
     owedCents: integer
   }]
 }
@@ -1133,7 +1254,7 @@ Answer
 
 ### `POST /family/sign-ups`
 
-**signUp**. Sign a child up for a week, or join its waitlist. Payment happens on the camp website.
+**signUp**. Sign a child up for a week, or join its waitlist. Camp works out the age on the first day. The app never fills in a name from IMAdventist. Payment happens on the camp website.
 
 Input
 
@@ -1142,7 +1263,7 @@ Input
   childId: string | null
   first: string
   last: string
-  age: integer
+  birthDate: string
   village: "female" | "male"
   weekId: string
   rid: string
@@ -1205,12 +1326,12 @@ Answer
 
 ### `PUT /family/children/:childId/photos`
 
-**setPhotos**. The photo release. The wording comes from camp after a legal check.
+**setPhotos**. The answer to that version of the photo wording in `info`. Answer 409 `CONFLICT` when the wording has changed since. The wording needs a legal check before it is used.
 
 Input
 
 ```
-{ childId: string, choice: "yes" | "no" }
+{ childId: string, choice: "yes" | "no", version: integer }
 ```
 
 Answer
@@ -1221,72 +1342,12 @@ Answer
 
 ### `PUT /family/children/:childId/store-limit`
 
-**setStoreLimit**. Most the child can spend in a day.
+**setStoreLimit**. Most the child can spend in a day: one of `storeLimits`.
 
 Input
 
 ```
 { childId: string, cents: integer }
-```
-
-Answer
-
-```
-{ ok: true }
-```
-
-### `GET /family/children/:childId/health`
-
-**health** (health information). The camp health form, for the child's own parent.
-
-Input
-
-```
-{ childId: string }
-```
-
-Answer
-
-```
-{
-  form: {
-    allergies: string
-    food: string
-    limits: string
-    doNotGive: string
-    tetanus: string
-    insurance: string
-    notes: string
-    medicines: [{ id: string, name: string, dose: string, time: string }]
-  }
-  signed: string | null
-}
-```
-
-### `PUT /family/children/:childId/health`
-
-**saveHealth** (health information). Save and sign the health form. It stays in the camp system.
-
-Input
-
-```
-{
-  childId: string
-  form: {
-    allergies: string
-    food: string
-    limits: string
-    doNotGive: string
-    tetanus: string
-    insurance: string
-    notes: string
-    medicines: [{ id: string, name: string, dose: string, time: string }]
-  }
-  signature: {
-    name: string
-    drawing: string  // SVG path data drawn with a finger, or empty when typed only
-  }
-}
 ```
 
 Answer
@@ -1305,15 +1366,31 @@ Answer
 { photos: [{ id: string, title: string, image: string, children: [string] }] }
 ```
 
+### `POST /family/photos/:photoId/remove`
+
+**removePhoto**. A family takes down a picture their child is in. It goes for every family at once.
+
+Input
+
+```
+{ photoId: string }
+```
+
+Answer
+
+```
+{ ok: true }
+```
+
 ### `POST /web-link`
 
-**webLink**. A short-lived link that works once and opens the camp website signed in.
+**webLink**. A short-lived link that works once and opens the camp website signed in. The health form is filled in and signed there, never in the app.
 
 Input
 
 ```
 {
-  to: string  // A named destination: pay:<childId>, store:<childId>, home
+  to: string  // A named destination: health:<childId>, pay:<childId>, store:<childId>, home
 }
 ```
 
@@ -1397,9 +1474,9 @@ Answer
     arrived: string | null
     leftWith: string | null
     missing: [string]
-    medicines: integer  // How many, never which
-    pickup: [string]
-    care: { allergies: string, food: string, limits: string } | null  // Null for a role that may not see it
+    medicines: { toCount: integer, toReturn: integer } | null  // How many are waiting, never which. Null for a job that may not see it
+    pickup: [string] | null  // Null for a job that may not see it
+    care: { allergies: string, food: string, limits: string | null } | null  // Null for a job that may not see it. The kitchen gets allergies and food, and no limits
   }]
 }
 ```
@@ -1418,18 +1495,76 @@ Answer
 
 ```
 {
-  medicines: [{ id: string, name: string, dose: string, time: string, brought: integer, returned: boolean }]
+  medicines: [{
+    id: string
+    name: string
+    dose: string
+    time: string
+    counted: boolean
+    brought: integer
+    returned: boolean
+  }]
 }
 ```
 
 ### `PUT /staff/campers/:camperId/medicines`
 
-**countMedicines** (health information; may be sent late, once per `rid`). Count medicines in after arrival, when the office checked the camper in. 0 means it was not brought.
+**countMedicines** (health information; may be sent late, once per `rid`). Count every listed medicine, before check-in. 0 means it was not brought.
 
 Input
 
 ```
-{ camperId: string, counts: { [id]: integer }, rid: string }
+{
+  camperId: string
+  counts: { [id]: integer }
+  rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+}
+```
+
+Answer
+
+```
+{ ok: true }
+```
+
+### `POST /staff/campers/:camperId/medicines`
+
+**addMedicine** (health information; may be sent late, once per `rid`). Add a medicine the family brought that is not on the form. Nurse and camp director only.
+
+Input
+
+```
+{
+  camperId: string
+  name: string
+  dose: string
+  time: string
+  brought: integer
+  rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+}
+```
+
+Answer
+
+```
+{ ok: true }
+```
+
+### `POST /staff/campers/:camperId/medicines/returned`
+
+**returnMedicines** (health information; may be sent late, once per `rid`). Medicines handed back to the family, before check-out. Nurse and camp director only.
+
+Input
+
+```
+{
+  camperId: string
+  medicineIds: [string]
+  rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+}
 ```
 
 Answer
@@ -1440,7 +1575,7 @@ Answer
 
 ### `POST /staff/campers/:camperId/check-in`
 
-**checkIn** (health information; may be sent late, once per `rid`). Arrival: missing answers, medicine counts, screening and the parent's signature.
+**checkIn** (health information; may be sent late, once per `rid`). Arrival: every missing answer, all four health questions and the parent's typed name. Refused while any medicine is not counted, whoever asks.
 
 Input
 
@@ -1448,14 +1583,11 @@ Input
 {
   camperId: string
   filledIn: { [id]: string }
-  counts: { [id]: integer } | null  // Null when this job may not see medicines; the nurse counts them after
   screening: [boolean]
   note: string
-  signature: {
-    name: string
-    drawing: string  // SVG path data drawn with a finger, or empty when typed only
-  }
+  signature: { name: string }
   rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
 }
 ```
 
@@ -1476,12 +1608,9 @@ Input
   camperId: string
   who: string
   idChecked: true
-  returned: [string]
-  signature: {
-    name: string
-    drawing: string  // SVG path data drawn with a finger, or empty when typed only
-  }
+  signature: { name: string }
   rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
 }
 ```
 
@@ -1509,12 +1638,13 @@ Answer
 
 ### `GET /staff/medicines`
 
-**round** (health information). Today's medicines by time. Nurse and camp director only.
+**round** (health information). Medicines by time for one day, for campers who are checked in. Nurse and camp director only.
 
 Answer
 
 ```
 {
+  day: string
   doses: [{
     id: string
     camperId: string
@@ -1523,24 +1653,29 @@ Answer
     medicine: string
     dose: string
     time: string
+    asNeeded: boolean
+    givenToday: integer
     allergies: string
-    status: "due" | "given" | "refused" | "missed"
-    when: string
+    status: "due" | "given" | "refused" | "missed"  // An as-needed medicine stays `due`
+    when: string  // When the last dose that still counts was given, refused or missed. Never the time of an undo
   }]
 }
 ```
 
 ### `POST /staff/medicines/:doseId`
 
-**recordDose** (health information; may be sent late, once per `rid`). Record one dose. A dose already recorded today is refused, so two tablets cannot give it twice.
+**recordDose** (health information; may be sent late, once per `rid`). Record one dose. Refused until the medicine is counted and the camper is checked in. A dose already recorded that day is refused, and so is an as-needed one when `seen` is out of date, so two tablets cannot give it twice.
 
 Input
 
 ```
 {
   doseId: string
-  status: "given" | "refused" | "missed" | "due"  // `due` undoes the last entry
+  day: string  // The day the dose was for, from `round`
+  seen: integer  // The `givenToday` on the screen when it was tapped
+  status: "given" | "refused" | "missed" | "due"  // `due` undoes the last entry. The one before it counts again, with its own time
   rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
 }
 ```
 
@@ -1558,7 +1693,7 @@ Answer
 
 ```
 {
-  uncounted: [{ camperId: string, camper: string, cabin: string }]  // Here, with medicines nobody has counted yet
+  uncounted: [{ camperId: string, camper: string, cabin: string }]  // Medicines nobody has counted yet. Check-in waits for these
   notBrought: [{ camperId: string, camper: string, medicine: string }]
   changes: [{ id: string, camper: string, text: string, when: string }]
   visits: [{
@@ -1570,17 +1705,76 @@ Answer
     by: string
     familyTold: boolean
   }]
+  careGiven: [string]  // The choices for care given in the nurse log
 }
 ```
 
-### `POST /staff/visits`
+### `GET /staff/campers/:camperId/health`
 
-**addVisit** (health information; may be sent late, once per `rid`). Add to the nurse log.
+**form** (health information). The whole health form. Nurse and camp director only. Camp records who opened it and when.
 
 Input
 
 ```
-{ camperId: string, text: string, care: string, tellFamily: boolean, rid: string }
+{ camperId: string }
+```
+
+Answer
+
+```
+{
+  camper: string
+  form: {
+    allergies: string
+    food: string
+    limits: string
+    doNotGive: string
+    tetanus: string
+    insurance: string
+    notes: string
+    medicines: [{ id: string, name: string, dose: string, time: string }]
+  }
+  signed: string | null
+  corrections: [{ id: string, field: string, why: string, by: string, when: string }]
+}
+```
+
+### `PUT /staff/campers/:camperId/health`
+
+**correctForm** (health information). Correct one answer. Camp keeps the old answer, who changed it, when and why.
+
+Input
+
+```
+{
+  camperId: string
+  field: "allergies" | "food" | "limits" | "doNotGive" | "tetanus" | "insurance" | "notes"
+  value: string
+  why: string
+}
+```
+
+Answer
+
+```
+{ ok: true }
+```
+
+### `POST /staff/visits`
+
+**addVisit** (health information; may be sent late, once per `rid`). Add to the nurse log. The family's update says only that camp will call.
+
+Input
+
+```
+{
+  camperId: string
+  text: string
+  care: string  // One of `careGiven`
+  tellFamily: boolean
+  rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+}
 ```
 
 Answer
@@ -1612,7 +1806,35 @@ Answer
 Input
 
 ```
-{ who: string, what: string, done: string, rid: string }
+{
+  kind: "injury" | "illness" | "behavior" | "safety" | "property" | "other"
+  camperId: string | null  // Null for a staff member or visitor
+  what: string
+  done: string
+  rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+}
+```
+
+Answer
+
+```
+{ ok: true }
+```
+
+### `POST /staff/behavior-notes`
+
+**behaviorNote** (health information; may be sent late, once per `rid`). Write only: the app never shows these again. The camp director and nurse read them in the camp system.
+
+Input
+
+```
+{
+  camperId: string
+  text: string
+  rid: string
+  doneAt: string  // When it was done on the device, ISO 8601. It may arrive later
+}
 ```
 
 Answer

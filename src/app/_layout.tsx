@@ -36,7 +36,7 @@ export default function Root() {
   const base = dark ? DarkTheme : DefaultTheme;
   return (
     <SafeAreaProvider>
-      <PersistQueryClientProvider client={queries} persistOptions={{ persister, maxAge: 7 * 86_400_000, buster: `${config.practice ? "practice" : "live"}-${config.version}-2`, dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === "success" && maySave(q.queryKey), shouldDehydrateMutation: () => false } }}>
+      <PersistQueryClientProvider client={queries} persistOptions={{ persister, maxAge: 7 * 86_400_000, buster: `${config.practice ? "practice" : "live"}-${config.version}-3`, dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === "success" && maySave(q.queryKey), shouldDehydrateMutation: () => false } }}>
         <Look.Provider value={look}>
           <ThemeProvider value={{ ...base, colors: { ...base.colors, background: c.bg, card: c.card, text: c.text, primary: c.green, border: c.line } }}>
             <StatusBar style="light" />

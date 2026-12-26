@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { newRid, useDo, useRead, useWaiting } from "@/data/app";
 import { StepUp } from "@/features/step-up";
 import { StepIn } from "@/features/step-in";
-import type { Out } from "@/contract/core";
+import { Refusal, type Out } from "@/contract/core";
 import type { EventsContract } from "@/contract/events";
 import { Avatar, Btn, Card, Chips, Cols, Empty, Grid, Loaded, Pill, Ring, Row, Toggle, Txt, s } from "@/ui/kit";
 import { Screen } from "@/ui/shell";
@@ -29,26 +29,32 @@ function Inside() {
 }
 function One({ club }: { club: Club }) {
   const web = useWebPage();
-  const save = useDo("events", "attendance", { label: `Attendance, ${club.name}`, done: "Attendance saved." }), answer = useDo("events", "answerSignup"), remind = useDo("events", "remindSlips");
+  const save = useDo("events", "attendance", { label: `Attendance, ${club.name}`, done: "Attendance saved." }), answer = useDo("events", "answerSignup");
   const waiting = useWaiting("attendance").some((w) => w.input.clubId === club.id);
   const saved = club.members.filter((m) => m.present).map((m) => m.id);
-  const [here, setHere] = useState<string[] | null>(null);
-  const now = here ?? saved;
+  // Marks not saved yet, and the version they started from. When someone else saves first, theirs shows instead.
+  const [here, setHere] = useState<{ version: number; ids: string[] } | null>(null);
+  const late = !!here && here.version !== club.attendanceVersion;
+  const now = here && !late ? here.ids : saved;
   const missing = club.members.filter((m) => !m.slip).length;
   const today = new Date();
   const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const reply = async (x: Club["signups"][number], accept: boolean) => {
+    try { await answer.ask({ clubId: club.id, signupId: x.id, version: x.version, accept }); } catch (e) { if (e instanceof Refusal && e.code === "USE_WEBSITE") await web("club:signups"); }
+  };
   return (
     <Cols>
       <View style={{ gap: 16 }}>
-        {club.signups.map((x) => <Card key={x.id} title={`${x.child} wants to join`}><Txt soft>{x.level} · asked by {x.by}, {x.relation.toLowerCase()}</Txt><View style={{ flexDirection: "row", gap: 9 }}><Btn tone="gold" label="Accept" busy={answer.busy} onPress={() => answer.run({ clubId: club.id, signupId: x.id, accept: true })} /><Btn label="Decline" onPress={() => answer.run({ clubId: club.id, signupId: x.id, accept: false })} /></View></Card>)}
+        {club.signups.map((x) => <Card key={x.id} title={`${x.child} wants to join`}><Txt soft>{x.level} · asked by {x.by}, {x.relation.toLowerCase()}</Txt><View style={{ flexDirection: "row", gap: 9 }}><Btn tone="gold" label="Accept" busy={answer.busy} onPress={() => reply(x, true)} /><Btn label="Decline" busy={answer.busy} onPress={() => reply(x, false)} /></View></Card>)}
         <Card title="Who’s here today" end={<Pill tone={waiting ? "warn" : undefined}>{waiting ? "Waiting to send" : `${now.length} of ${club.members.length}`}</Pill>}>
-          <Grid min={210}>{club.members.map((m) => <Toggle key={m.id} on={now.includes(m.id)} label={m.name} detail={m.level} onPress={() => setHere(now.includes(m.id) ? now.filter((x) => x !== m.id) : [...now, m.id])} />)}</Grid>
-          <Btn tone="gold" label="Save attendance" busy={save.busy} disabled={!here} onPress={async () => { if (await save.run({ clubId: club.id, day, present: now, rid: newRid() })) setHere(null); }} />
+          {late ? <Txt>Someone else saved attendance just now. This is what they saved.</Txt> : null}
+          <Grid min={210}>{club.members.map((m) => <Toggle key={m.id} on={now.includes(m.id)} label={m.name} detail={m.level} onPress={() => setHere({ version: club.attendanceVersion, ids: now.includes(m.id) ? now.filter((x) => x !== m.id) : [...now, m.id] })} />)}</Grid>
+          <Btn tone="gold" label="Save attendance" busy={save.busy} disabled={!here || late || waiting} onPress={async () => { if (await save.run({ clubId: club.id, day, version: club.attendanceVersion, members: club.members.map((m) => ({ id: m.id, present: now.includes(m.id) })), rid: newRid() })) setHere(null); }} />
         </Card>
       </View>
       <View style={{ gap: 16 }}>
-        {club.packet ? <Card title={club.packet.eventName}><View style={s.line}><Ring value={club.packet.ready} of={club.packet.total} /><Txt style={s.flex}>{missing ? `${count(missing, "family still needs", "families still need")} to sign.` : "Every slip is signed."}</Txt></View>{missing ? <><View>{club.members.filter((m) => !m.slip).map((m, i) => <Row key={m.id} first={i === 0} lead={<Avatar name={m.name} size={36} />} title={m.name} />)}</View><Btn icon="bell" label="Remind these families" busy={remind.busy} onPress={() => remind.run({ clubId: club.id })} /></> : null}</Card> : null}
-        <Card title="On the website">{([["club:roster", "Roster", "users", "Add, edit and move members"], ["club:reports", "Monthly record", "doc", club.record.status === "sent" ? "Sent" : "Not sent yet"], ["club:forms", "Forms and slips", "doc", "Make and send forms"], ["club:money", "Dues and money", "cash", "Ledger and receipts"]] as const).map(([to, t, icon, d], i) => <Row key={to} first={i === 0} icon={icon} title={t} detail={d} onPress={() => { void web(to); }} />)}</Card>
+        {club.packet ? <Card title={club.packet.eventName}><View style={s.line}><Ring value={club.packet.ready} of={club.packet.total} /><Txt style={s.flex}>{missing ? `${count(missing, "family still needs", "families still need")} to sign.` : "Every slip is signed."}</Txt></View>{missing ? <View>{club.members.filter((m) => !m.slip).map((m, i) => <Row key={m.id} first={i === 0} lead={<Avatar name={m.name} size={36} />} title={m.name} />)}</View> : null}</Card> : null}
+        <Card title="On the website">{([["club:roster", "Roster", "users", "Add, edit and move members"], ["club:reports", "Monthly record", "doc", ({ sent: "Sent", reviewed: "Reviewed", "not started": "Not sent yet", started: "Not sent yet", other: "See where it stands" } as const)[club.record.status]], ["club:forms", "Forms and slips", "doc", "Make and send forms"], ["club:money", "Dues and money", "cash", "Ledger and receipts"]] as const).map(([to, t, icon, d], i) => <Row key={to} first={i === 0} icon={icon} title={t} detail={d} onPress={() => { void web(to); }} />)}</Card>
       </View>
     </Cols>
   );

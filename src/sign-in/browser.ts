@@ -14,7 +14,6 @@ import type { Driver, Session } from "./types";
  */
 WebBrowser.maybeCompleteAuthSession();
 const redirectUri = () => Auth.makeRedirectUri({ scheme: "imadventist", path: "signed-in" });
-const TWO_STEP = "urn:imsda:acr:2step";
 
 function readIdToken(token: string | undefined) {
   if (!token) throw new Refusal("Sign-in did not finish. Try again.");
@@ -30,15 +29,15 @@ async function ask(stepUp: boolean): Promise<Session | null> {
   const request = new Auth.AuthRequest({
     clientId: config.clientId, redirectUri: redirectUri(), scopes: ["openid", "profile", "email", "offline_access"], usePKCE: true,
     extraParams: { nonce, // Always ask who it is: on a shared tablet the last person may still be signed in on that page.
-      ...(stepUp ? { prompt: "consent", max_age: "300", claims: JSON.stringify({ id_token: { acr: { essential: true, value: TWO_STEP } } }) } : { prompt: "login consent" }) },
+      ...(stepUp ? { prompt: "consent", max_age: "300", claims: JSON.stringify({ id_token: { acr: { essential: true, value: config.stepAcr } } }) } : { prompt: "login consent" }) },
   });
   const result = await request.promptAsync(discovery);
   if (result.type !== "success") return null;
   const tokens = await Auth.exchangeCodeAsync({ clientId: config.clientId, code: result.params.code!, redirectUri: redirectUri(), extraParams: { code_verifier: request.codeVerifier! } }, discovery);
   const who = readIdToken(tokens.idToken);
   if (who.nonce !== nonce) throw new Refusal("Sign-in did not match. Try again.");
-  if (stepUp && who.acr !== TWO_STEP) throw new Refusal("The second step was not finished.");
-  return { personId: who.sub, name: who.name ?? "", access: tokens.accessToken, idToken: tokens.idToken!, refresh: tokens.refreshToken ?? null, expiresAt: Date.now() + (tokens.expiresIn ?? 3600) * 1000, way: "browser", steppedUpAt: who.acr === TWO_STEP ? (who.auth_time ?? 0) * 1000 : 0 };
+  if (stepUp && who.acr !== config.stepAcr) throw new Refusal("The second step was not finished.");
+  return { personId: who.sub, name: who.name ?? "", access: tokens.accessToken, idToken: tokens.idToken!, refresh: tokens.refreshToken ?? null, expiresAt: Date.now() + (tokens.expiresIn ?? 3600) * 1000, way: "browser", steppedUpAt: who.acr === config.stepAcr ? (who.auth_time ?? 0) * 1000 : 0 };
 }
 
 export const browserDriver: Driver = {

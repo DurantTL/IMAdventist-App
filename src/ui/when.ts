@@ -17,3 +17,14 @@ export function ago(iso: string, now = Date.now()) {
 }
 export const money = (cents: number) => `$${(cents / 100).toFixed(2).replace(/\.00$/, "")}`;
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A typed birth date, 6/30/2015 or 2015-06-30, as YYYY-MM-DD. Empty when it is not a real day in the past. */
+export function birthDay(typed: string, now = new Date()) {
+  const t = typed.trim(), us = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t), iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  const [y, m, d] = us ? [us[3]!, us[1]!, us[2]!] : iso ? [iso[1]!, iso[2]!, iso[3]!] : ["", "", ""];
+  const on = new Date(Number(y), Number(m) - 1, Number(d));
+  if (!y || on.getFullYear() !== Number(y) || on.getMonth() !== Number(m) - 1 || on > now || now.getFullYear() - on.getFullYear() > 110) return "";
+  return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+}
+/** Whole years old on a day. Both are YYYY-MM-DD. */
+export const ageOn = (born: string, on: string) => Number(on.slice(0, 4)) - Number(born.slice(0, 4)) - (on.slice(5) < born.slice(5) ? 1 : 0);

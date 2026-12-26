@@ -1,0 +1,62 @@
+import { useState } from "react";
+import { View } from "react-native";
+import { newRid, useDo, useRead } from "@/data/app";
+import { Btn, Check, Chips, Counter, Field, Loaded, Txt, s } from "@/ui/kit";
+
+/** Counting medicines in and handing them back. The desk and the Health page both use these. Nurse and camp director only. */
+
+const now = () => new Date().toISOString();
+
+export function CountMedicines({ camperId, name, onDone }: { camperId: string; name: string; onDone?: () => void }) {
+  const list = useRead("camp", "arrival", { camperId });
+  const save = useDo("camp", "countMedicines", { label: `Medicine count, ${name}`, done: "Counted." });
+  const [counts, setCounts] = useState<Record<string, number>>({}), [rid] = useState(newRid);
+  return (
+    <Loaded from={list}>{({ medicines }) => {
+      const left = medicines.filter((m) => !m.counted);
+      if (!left.length) return <Txt soft>{medicines.length ? "Every medicine is counted." : "No medicines are on the form."}</Txt>;
+      const set = (id: string, n: number) => setCounts({ ...counts, [id]: n });
+      return (
+        <View style={{ gap: 12 }}>
+          <Txt soft>Count what was brought, or tap Not brought. Check-in waits for this.</Txt>
+          {left.map((m) => <View key={m.id} style={s.between}><View style={s.flex}><Txt bold>{m.name}</Txt><Txt kind="small" soft>{m.dose} · {m.time}</Txt></View>{counts[m.id] === undefined ? <View style={{ flexDirection: "row", gap: 7 }}><Btn small label="Not brought" onPress={() => set(m.id, 0)} /><Btn small tone="navy" label="Count" onPress={() => set(m.id, 1)} /></View> : <Counter label={m.name} value={counts[m.id]!} onChange={(n) => set(m.id, n)} />}</View>)}
+          <Btn tone="gold" label="Save count" busy={save.busy} disabled={left.some((m) => counts[m.id] === undefined)} onPress={async () => { if (await save.run({ camperId, counts, rid, doneAt: now() })) onDone?.(); }} />
+        </View>
+      );
+    }}</Loaded>
+  );
+}
+
+const times = ["8:00 AM", "12:00 PM", "6:00 PM", "9:00 PM", "As needed"].map((t) => [t, t] as const);
+/** A medicine the family brought that is not on the form. */
+export function AddMedicine({ camperId, name }: { camperId: string; name: string }) {
+  const add = useDo("camp", "addMedicine", { label: `Added medicine, ${name}`, done: "Medicine added." });
+  const [m, setM] = useState<{ name: string; dose: string; time: string; brought: number; rid: string } | null>(null);
+  if (!m) return <Btn small icon="plus" label="Add one not on the form" onPress={() => setM({ name: "", dose: "", time: "8:00 AM", brought: 1, rid: newRid() })} />;
+  return (
+    <View style={{ gap: 12 }}>
+      <Field label="Name of the medicine" value={m.name} onChangeText={(v) => setM({ ...m, name: v })} maxLength={120} />
+      <Field label="Dose" value={m.dose} onChangeText={(v) => setM({ ...m, dose: v })} maxLength={120} />
+      <Chips label="Time" value={m.time} onChange={(v) => setM({ ...m, time: v })} options={times} />
+      <View style={s.between}><Txt bold>How many were brought</Txt><Counter label="brought" value={m.brought} onChange={(n) => setM({ ...m, brought: Math.max(1, n) })} /></View>
+      <View style={{ flexDirection: "row", gap: 9 }}><Btn tone="navy" label="Add medicine" busy={add.busy} disabled={m.name.trim().length < 2 || !m.dose.trim()} onPress={async () => { if (await add.run({ camperId, ...m, doneAt: now() })) setM(null); }} /><Btn tone="link" label="Cancel" onPress={() => setM(null)} /></View>
+    </View>
+  );
+}
+
+export function ReturnMedicines({ camperId, name }: { camperId: string; name: string }) {
+  const list = useRead("camp", "arrival", { camperId });
+  const save = useDo("camp", "returnMedicines", { label: `Medicines returned, ${name}`, done: "Returned." });
+  const [back, setBack] = useState<string[]>([]), [rid] = useState(newRid);
+  return (
+    <Loaded from={list}>{({ medicines }) => {
+      const held = medicines.filter((m) => m.brought > 0 && !m.returned);
+      return (
+        <View style={{ gap: 10 }}>
+          {held.map((m) => <Check key={m.id} on={back.includes(m.id)} onChange={(v) => setBack(v ? [...back, m.id] : back.filter((x) => x !== m.id))}>{`${m.name}, ${m.brought} brought`}</Check>)}
+          <Btn tone="gold" label="Save as returned" busy={save.busy} disabled={!held.length || held.some((m) => !back.includes(m.id))} onPress={() => save.run({ camperId, medicineIds: held.map((m) => m.id), rid, doneAt: now() })} />
+        </View>
+      );
+    }}</Loaded>
+  );
+}

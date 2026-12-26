@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { Animated, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queries, toast, useNoSignal, useRead, useStepWanted, useWaiting } from "@/data/app";
+import { useNotices } from "@/data/notices";
 import { useSession } from "@/data/session";
 import { Icon } from "./icons";
 import { Avatar, Badge, RoundBtn, Txt, s } from "./kit";
@@ -85,8 +86,7 @@ function TopBar({ back, signingIn }: { back?: boolean; signingIn?: boolean }) {
   const router = useRouter();
   const path = usePathname();
   const session = useSession();
-  const notices = useRead("events", "notices", {}, { every: 60_000 });
-  const n = notices.data?.notices.filter((x) => !x.read).length ?? 0;
+  const n = useNotices().unread;
   const [, tab, ...inside] = path.split("/");
   const goBack = () => { if (router.canGoBack()) router.back(); else router.replace((inside.length ? `/${tab}` : "/") as Href); };
   return (

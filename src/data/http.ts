@@ -14,6 +14,13 @@ export class NoSignal extends Error {
   constructor() { super("Could not reach the server. Check your signal and try again."); this.name = "NoSignal"; }
 }
 
+/** `Retry-After` is a number of seconds or a date. No more than an hour, whatever it says. */
+export function waitFor(header: string | null, now = Date.now()) {
+  if (!header) return 0;
+  const seconds = /^\d+$/.test(header.trim()) ? Number(header) : (Date.parse(header) - now) / 1000;
+  return seconds > 0 ? Math.min(Math.ceil(seconds), 3600) : 0;
+}
+
 export function request(baseUrl: string, op: Contract[string], raw: unknown) {
   const input = { ...(op.input.parse(raw ?? {}) as Record<string, unknown>) };
   const path = op.path.replace(/:(\w+)/g, (_, key: string) => {
@@ -52,7 +59,7 @@ export function httpCaller<C extends Contract>(contract: C, o: HttpOptions): Cal
     // A gateway answering for a server that is down is the same as no signal: safe to retry, thanks to `rid`.
     if (res.status === 502 || res.status === 503 || res.status === 504) throw new NoSignal();
     const data = await res.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
-    if (!res.ok) throw new Refusal(data?.error?.message ?? "Something went wrong. Try again.", data?.error?.code ?? "SERVER_ERROR", res.status);
+    if (!res.ok) throw new Refusal(data?.error?.message ?? (res.status === 429 ? "That was a lot at once. Wait a moment and try again." : "Something went wrong. Try again."), data?.error?.code ?? (res.status === 429 ? "RATE_LIMITED" : "SERVER_ERROR"), res.status, waitFor(res.headers.get("retry-after")));
     const answer = op.output.safeParse(data);
     if (!answer.success) throw new Refusal("The app and the server don’t match. Update the app and try again.", "MISMATCH", 500);
     return answer.data;

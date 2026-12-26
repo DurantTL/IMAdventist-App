@@ -42,4 +42,5 @@ describe("work done without a signal", () => {
   });
   it("does not repeat work the server may have done", async () => { const { t, box, add } = make(); add("a"); t.signal = true; t.error = new Refusal("x", "MISMATCH", 500); await box.flush(); t.error = null; await box.flush(); expect(t.sent).toEqual([]); expect(box.list[0]!.refused).toMatch(/may have been saved/); });
   it("keeps work and asks for the second step", async () => { const { t, box, add } = make(); add("a"); t.signal = true; t.error = new Refusal("x", "STEP_UP_REQUIRED", 403); await box.flush(); expect(t.steps).toBe(1); expect(box.list[0]!.refused).toBeNull(); });
+  it("keeps work when the account is on hold or the sign-in needs one more step", async () => { for (const code of ["SIGN_IN_STEP_REQUIRED", "ACCOUNT_ON_HOLD", "RATE_LIMITED"]) { const { t, box, add } = make(); add("a"); t.signal = true; t.error = new Refusal("x", code, code === "RATE_LIMITED" ? 429 : 403); await box.flush(); expect(box.list[0]!.refused, code).toBeNull(); t.error = null; await box.flush(); expect(t.sent, code).toEqual(["a"]); } });
 });

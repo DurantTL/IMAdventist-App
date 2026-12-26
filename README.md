@@ -11,19 +11,19 @@ connected to a real system yet.
 | For | What they can do |
 | --- | --- |
 | Everyone | Find events, register, show a pass, join the event's community and group chats, report or hide people, larger words, dark colors, delete their account |
-| Parents | Sign permission slips, see progress, sign up for camp, keep the health form, pickup list, packing, store limit, photos, messages with camp |
-| Club directors | Attendance, sign-ups, slip reminders, and one tap to the website for bigger jobs |
+| Parents | See progress, open permission slips and the camp health form on the website to sign them, sign up for camp, pickup list, packing, store limit, photos, messages with camp |
+| Club directors | Attendance, sign-ups, who still needs a slip, and one tap to the website for bigger jobs |
 | Leaders over many clubs | An area coordinator sees the clubs in their ministry. A clubs administrator sees every club. A youth admin does too, after starting a two-hour view that is kept on record. Reports past due first, then each club's members, view only, and check-in for their own events |
 | Someone with a club job and a camp job | One home page for both, and a Clubs / Camp switch that changes the menu |
 | Teens | Their own classes, progress and supervised groups. No event community |
 | Teachers | Class lists and marks |
 | Conference staff | Event check-in by scan or name, reported messages, group requests |
-| Camp staff | Check-in and going home with signatures, medicines, nurse log, incidents, campers. Each job sees only what it needs |
+| Camp staff | Medicine counts, check-in and going home with a typed name, medicines, nurse log, health forms, incidents, behavior notes, campers. Each job sees only what it needs |
 
 **Sizes.** The layout follows the window: buttons along the bottom on a phone, down the side on a phone turned sideways, an
 unfolded phone or a small tablet, and a full side menu with lists beside details on a large tablet. Split screen works too.
 
-**No signal.** Check-ins, medicines, messages, attendance and signatures wait on the device and send in order, once each.
+**No signal.** Check-ins, medicines, messages and attendance wait on the device and send in order, once each.
 
 ## Run it
 

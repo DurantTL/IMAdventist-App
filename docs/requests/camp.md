@@ -15,22 +15,24 @@ and when.
    already have can stay where they are, behind it.
 2. `POST /session`: accept a token from the sign-in system and give back a camp token with camp's own roles. This waits on the
    sign-in choice. The rest can be built with a test token.
-3. For families: `info`, `children`, sign-up, activities, pickup, packing, photo choice, store limit, messages, and the health form
-   behind a second step.
-4. For staff: `today`, `campers`, check-in, check-out, undo, medicines, nurse log, changes and incidents.
+3. For families: `info`, `children`, sign-up, activities, pickup, packing, photo choice, store limit, messages, news, alerts and a
+   `web-link` to the health form, which is filled in and signed on the camp website.
+4. For staff: `today`, `campers`, check-in, check-out, undo, medicines, the whole health form with
+   corrections, nurse log, changes, incidents and behavior notes.
 5. `rid`: do each one once. Work may arrive late or twice.
 
 **Please check these against your rules**
 
-- When someone who may not see medicines checks a camper in, the nurse gets a "medicines to count" list, and the camper can't go home
-  until they are counted.
-- A dose already recorded today is refused, so two tablets can't record it twice. A medicine given more than once a day needs one entry
-  for each time.
+- Every medicine on the form is counted before check-in, whoever checks the camper in. Medicines go back before going home, as a
+  request of their own, so the office can finish both.
+- A planned dose already recorded for that day is refused. An as-needed medicine can be given again, but not twice from the same
+  look at the screen (`seen`). Undo goes back to the dose before it, with the time that one was given, and not the time of the undo.
+- Work sent late carries `doneAt`, the time it was done on the device.
 - Each job's view of a camper: the office gets no health details, a counselor gets allergies, food needs and limits.
 - The app keeps no health information and no messages with camp in its saved screens. An unsent message to the nurse is treated like
   unsent health work. Unsent health work is held in memory only, until a rule for tablets is
   approved.
-- What is missing: weeks for next summer, rentals, store sales, behavior notes and handing the tablet to a family. Say which ones the
+- What is missing: weeks for next summer, rentals, store sales and handing the tablet to a family. Say which ones the
   app needs.
 
 **Health information never goes from camp to a club through the app.** The parent's own transfer is not built, and waits on both health

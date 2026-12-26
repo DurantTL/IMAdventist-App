@@ -21,10 +21,10 @@ export default function Passes() {
           const mine = registrations.filter((r) => r.status !== "cancelled" && (!event || r.eventId === event));
           if (!mine.length) return <Card><Empty icon="pass">No passes yet. Register for an event and they show up here.</Empty></Card>;
           return mine.map((r) => {
-            const p = r.people.find((x) => x.id === pick) ?? r.people[0]!; const owed = r.totalCents - r.paidCents;
+            const p = r.people.find((x) => x.id === pick) ?? r.people[0]!; const owed = r.totalCents === null || r.paidCents === null ? null : r.totalCents - r.paidCents;
             return <Cols key={r.id}>
-              <Card style={{ alignItems: "center", gap: 14 }}><Txt kind="h2" center>{r.eventName}</Txt><Qr value={p.pass} /><Txt kind="h3" center>{p.name}</Txt>{p.checkedInAt ? <Pill tone="ok">Checked in</Pill> : <Txt soft center>Show this at the welcome table.</Txt>}{r.people.length > 1 ? <Chips label="Whose pass" value={p.id} onChange={setPick} options={r.people.map((x) => [x.id, x.name] as const)} /> : null}</Card>
-              <Card title={r.label}><View><Row first icon="events" title={range(r.startsAt, r.startsAt)} detail={r.place} /><Row icon="home" title={r.lodging} /><Row icon="doc" title={r.id} detail="Registration number" /><Row icon="cash" title={owed ? `${money(owed)} to pay` : "Paid"} detail={`${money(r.totalCents)} total`} /></View>{owed > 0 ? <Btn tone="gold" icon="web" label="Pay on the website" onPress={() => web(`pay:${r.id}`)} /> : null}</Card>
+              <Card style={{ alignItems: "center", gap: 14 }}><Txt kind="h2" center>{r.eventName}</Txt>{p.pass ? <Qr value={p.pass} /> : null}<Txt kind="h3" center>{p.name}</Txt>{p.checkedInAt ? <Pill tone="ok">Checked in</Pill> : <Txt soft center>{p.pass ? "Show this at the welcome table." : r.status === "waitlisted" ? "You’re on the waitlist. A pass shows here if a place opens." : "The pass shows here when it is ready."}</Txt>}{r.people.length > 1 ? <Chips label="Whose pass" value={p.id} onChange={setPick} options={r.people.map((x) => [x.id, x.name] as const)} /> : null}</Card>
+              <Card title={r.label}><View><Row first icon="events" title={range(r.startsAt, r.endsAt)} detail={r.place} /><Row icon="home" title={r.lodging} /><Row icon="doc" title={r.id} detail="Registration number" />{owed === null ? r.payText ? <Row icon="cash" title={r.payText} /> : null : <Row icon="cash" title={r.payText || (owed > 0 ? `${money(owed)} to pay` : "Paid")} detail={`${money(r.totalCents!)} total`} />}</View>{owed && owed > 0 ? <Btn tone="gold" icon="web" label="Pay on the website" onPress={() => web(`pay:${r.id}`)} /> : null}</Card>
             </Cols>;
           });
         }}</Loaded>

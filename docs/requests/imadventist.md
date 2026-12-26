@@ -15,14 +15,15 @@ repository. The shapes are in `src/contract/events.ts` as zod schemas you can co
 2. `POST /session`: accept a token from the sign-in system, match the attendee account, and give back a short IMSDA Events token.
    This waits on the sign-in choice. Everything else can be built and tested with a test token.
 3. Read: `me`, `home`, `events`, one event, `registrations` with pass codes, `notices`.
-4. Do: a simple `register`, or `USE_WEBSITE` when the event needs its full form.
+4. Do: `register`. Every event starts with `registerHere` off, so sign-up opens the website form.
 5. `web-link`: a link that works once, lasts about a minute, opens a named page signed in, and still asks for the second step.
-6. Community and groups: the same rules as `modules/community` and `modules/club-chat`, called from the app address. Two things
-   look new: the author's ID on posts and messages, and blocking a person. Both app stores ask for blocking.
+6. Community and groups: the same rules as `modules/community` and `modules/club-chat`, called from the app address. No
+   author's ID is sent to the phone. Blocking looks new: it names a post or message, and both app stores ask for it.
 7. `devices`: Apple and Google alerts beside web push, with the same "something is new" wording.
 8. `DELETE /me`: account deletion a person can start themselves.
 
-**Later:** My Club quick jobs, family and slips, classes, event desk, review queue.
+**Later:** My Club quick jobs, family (slips open on the website), classes, event desk, review queue. Until a part is ready,
+answer `NOT_AVAILABLE` and the app hides it.
 
 **Later, for leaders over many clubs** (a new part of the proposal, not agreed yet): three roles in `me` (`areaCoordinator`,
 `youthAdmin`, `clubsAdmin`; one person can hold several), `areaClubs` and `areaClub`, and `desks`, the events a person may check people in for. The

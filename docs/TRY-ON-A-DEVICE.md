@@ -54,7 +54,8 @@ asks for Developer Mode, turn it on under Settings, Privacy & Security.
 
 Pick a made-up person under sign-in, then check:
 
-- [ ] Morgan (parent): sign a permission slip with a finger, and fill in a health form with the keyboard up
+- [ ] Morgan (parent): sign a child up for camp with the keyboard up. Slips and the health form open the website, so here they only say so
+- [ ] Kim (camp office): open a camper who has medicines. Check-in waits. Count them as Noel (camp nurse), then check the camper in as Kim
 - [ ] Two devices: open the event pass as Dana (club director) on one. On the other, scan it as Taylor (youth staff) at check-in
 - [ ] Noel (camp nurse): record a medicine in airplane mode, then turn the signal back on
 - [ ] Me: larger words, dark colors, and turn on phone alerts. Practice mode sends none

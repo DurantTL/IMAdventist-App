@@ -20,6 +20,9 @@ type Deps = {
   changed: (list: Waiting[], sent: number) => void;
 };
 
+/** A "no" about the moment and not about the work itself, so the work is kept and sent again later. */
+const later = (e: Refusal) => e.status === 401 || e.status === 429 || e.code === "SIGN_IN_STEP_REQUIRED" || e.code === "ACCOUNT_ON_HOLD";
+
 /** Work done without a signal. Sent in order, only for the person who did it, and each piece once. */
 export class Outbox {
   list: Waiting[] = [];
@@ -54,7 +57,7 @@ export class Outbox {
           this.set(this.list.filter((w) => w.id !== next.id), sent);
         } catch (error) {
           const change = (w: Partial<Waiting>) => this.set(this.list.map((x) => (x.id === next.id ? { ...x, ...w } : x)), sent);
-          if (error instanceof NoSignal || (error instanceof Refusal && (error.status === 401 || error.status === 429))) { down.add(next.system); continue; }
+          if (error instanceof NoSignal || (error instanceof Refusal && later(error))) { down.add(next.system); continue; }
           if (error instanceof Refusal && error.code === "STEP_UP_REQUIRED") { this.deps.needsStep(); down.add(next.system); continue; }
           // The server said yes in words the app does not know. Sending again could do it twice.
           if (error instanceof Refusal && error.code === "MISMATCH") { change({ refused: "This may have been saved. Check before you do it again." }); continue; }

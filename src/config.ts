@@ -12,6 +12,7 @@ const env = {
   signIn: process.env.EXPO_PUBLIC_SIGN_IN,
   issuer: process.env.EXPO_PUBLIC_SIGN_IN_ISSUER,
   client: process.env.EXPO_PUBLIC_SIGN_IN_CLIENT,
+  acr: process.env.EXPO_PUBLIC_STEP_ACR,
   areas: process.env.EXPO_PUBLIC_AREAS,
   privacy: process.env.EXPO_PUBLIC_PRIVACY_URL,
   terms: process.env.EXPO_PUBLIC_TERMS_URL,
@@ -34,6 +35,8 @@ export const config = {
   signIn: practice ? (["practice"] as SignInWay[]) : ways.filter((w) => w !== "practice"),
   issuer: env.issuer ?? "",
   clientId: env.client ?? "imadventist-app",
+  /** The name (`acr`) the sign-in system gives a sign-in that finished the second step. */
+  stepAcr: env.acr ?? "urn:imsda:acr:2step",
   /** Lets a release open area by area without a different app. */
   areas: new Set<Area>(list<Area>(env.areas, areas, areas)),
   privacyUrl: env.privacy ?? "",

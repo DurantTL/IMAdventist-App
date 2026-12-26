@@ -2,26 +2,33 @@ import { useRouter } from "expo-router";
 import { Pressable, View } from "react-native";
 import type { Camper } from "@/contract/camp";
 import { useRead, useWaiting } from "@/data/app";
-import { steppedUp, useSession } from "@/data/session";
+import { useMayShow } from "@/data/session";
 import { usePerson } from "@/data/person";
 import { Avatar, Btn, Card, Loaded, Row, Txt, Wrap, s } from "@/ui/kit";
 import { useLook } from "@/ui/theme";
 import { count } from "@/ui/when";
 
-/** Counts work that is waiting on this device as done, so a camper is not checked in twice. */
+/** Counts work that is waiting on this device as done, so a camper is not checked in or a medicine counted twice. */
 export function useCampers() {
   const list = useRead("camp", "campers", {}, { every: 20_000 });
   const ins = useWaiting("checkIn").filter((w) => !w.refused).map((w) => w.input.camperId), outs = useWaiting("checkOut").filter((w) => !w.refused).map((w) => w.input.camperId);
-  const campers = list.data?.campers.map((k): Camper & { waiting: boolean } => ({ ...k, waiting: ins.includes(k.id) || outs.includes(k.id), status: outs.includes(k.id) ? "home" : k.status === "coming" && ins.includes(k.id) ? "here" : k.status }));
+  const counted = useWaiting("countMedicines"), added = useWaiting("addMedicine"), returned = useWaiting("returnMedicines");
+  const medicines = (k: Camper) => {
+    if (!k.medicines) return null;
+    const count = counted.find((w) => w.input.camperId === k.id), brought = count ? Object.values(count.input.counts as Record<string, number>).filter((n) => n > 0).length : 0;
+    const back = returned.filter((w) => w.input.camperId === k.id).reduce((n, w) => n + (w.input.medicineIds as string[]).length, 0);
+    return { toCount: count ? 0 : k.medicines.toCount, toReturn: Math.max(0, k.medicines.toReturn + brought + added.filter((w) => w.input.camperId === k.id).length - back) };
+  };
+  const campers = list.data?.campers.map((k): Camper & { waiting: boolean } => ({ ...k, medicines: medicines(k), waiting: ins.includes(k.id) || outs.includes(k.id), status: outs.includes(k.id) ? "home" : k.status === "coming" && ins.includes(k.id) ? "here" : k.status }));
   return { ...list, campers };
 }
 
-/** Names and faces wait for the second step. Until then, only the counts show. */
+/** When camp asks for the second step, names and faces wait for it. Until then, only the counts show. */
 export function CampBoard() {
   const router = useRouter();
-  const session = useSession();
+  const mayShow = useMayShow("camp");
   const today = useRead("camp", "today", {});
-  if (steppedUp(session)) return <Board />;
+  if (mayShow) return <Board />;
   const n = today.data?.counts;
   return n ? <Card title={n.coming ? `${count(n.coming, "camper")} still to come` : "Everyone has arrived"} end={<Btn small label="Show campers" onPress={() => router.navigate("/campers")} />}><Txt soft>{n.here} here now{n.home ? ` · ${n.home} gone home` : ""}</Txt></Card> : null;
 }
@@ -62,5 +69,5 @@ export function DayPlan() {
 export const Care = ({ care }: { care: Camper["care"] }) => {
   if (!care) return null;
   const rows = ([["Allergies", care.allergies, "alert"], ["Food needs", care.food, "doc"], ["Limits", care.limits, "shield"]] as const).filter(([, v]) => v);
-  return rows.length ? <View>{rows.map(([t, v, icon], i) => <Row key={t} first={i === 0} icon={icon} title={v} detail={t} />)}</View> : <Txt soft>No allergies, food needs or limits listed.</Txt>;
+  return rows.length ? <View>{rows.map(([t, v, icon], i) => <Row key={t} first={i === 0} icon={icon} title={v!} detail={t} />)}</View> : <Txt soft>No allergies, food needs or limits listed.</Txt>;
 };
