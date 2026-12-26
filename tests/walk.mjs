@@ -176,6 +176,11 @@ const jobs = {
   async directorAttendance() {
     const t = await person("phone"); await t.signIn("Dana"); await t.menu("My Club"); await t.confirm(); await t.sees("Who’s here today"); await t.look("club");
     await t.seen(t.p.getByRole("checkbox")).first().click(); await t.tap("Save attendance"); await t.sees("Attendance saved."); await t.pick("Riverton Adventurers"); await t.pick("Parade practice"); await t.sees("0 of 5"); await t.look("two-meetings");
+    // With no signal each meeting waits by itself, and shows what was marked.
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back"); await t.menu("My Club");
+    await t.tick(/^Jordan R/); await t.tap("Save attendance"); await t.sees("Waiting to send"); await t.sees(/^1 of 5 marked here/);
+    await t.pick("Adventurer meeting"); await t.sees("4 of 5"); await t.tick(/^Remy S/); await t.tap("Save attendance"); await t.sees(/^5 of 5 marked here/); await t.look("meetings-waiting");
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Signal is back"); await t.sees("Everything has been sent."); await t.tap("Back"); await t.menu("My Club"); await t.sees("5 of 5"); await t.pick("Parade practice"); await t.sees("1 of 5");
     await t.menu("Community"); await t.pick("Feed"); while (await t.seen(t.p.getByRole("button", { name: "Show older posts" })).count()) { await t.tap("Show older posts"); await t.p.waitForTimeout(400); } await t.look("older-posts"); await t.done();
   },
   async staffNotes() {
