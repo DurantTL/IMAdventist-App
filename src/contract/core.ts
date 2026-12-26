@@ -15,6 +15,8 @@ export type Op<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType>
   health?: true;
   /** Needs a recent second step and is never kept in the saved cache, like health information. */
   step?: true;
+  /** Never kept in the saved cache, but no second step. With values: only for an input that holds all of them. */
+  unsaved?: true | Record<string, string>;
   /** May wait on the device without a signal. Its input has a `rid`; the system does each rid once. */
   offline?: true;
   /** Works without signing in. */
@@ -24,6 +26,9 @@ export type Op<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType>
 export type Contract = Record<string, Op>;
 export type In<C extends Contract, K extends keyof C> = z.input<C[K]["input"]>;
 export type Out<C extends Contract, K extends keyof C> = z.output<C[K]["output"]>;
+
+/** True for what may not be written to the device, such as health information. */
+export const staysOff = (o: Op, input: unknown) => !!o.health || o.unsaved === true || (!!o.unsaved && Object.entries(o.unsaved).every(([k, v]) => (input as Record<string, unknown>)[k] === v));
 
 export const op = <I extends z.ZodType, O extends z.ZodType>(o: Op<I, O>) => o;
 

@@ -7,7 +7,9 @@ import { practiceEvents } from "@/practice/events";
 import { linkOpen } from "@/data/areas";
 import { tabsFor } from "@/data/person";
 import { layoutFor, palettes } from "@/ui/theme";
-import { maySave } from "@/data/app";
+import { joinPages, maySave } from "@/data/app";
+import { staysOff, type Contract } from "@/contract/core";
+import { campContract } from "@/contract/camp";
 vi.mock("react-native", () => ({ Platform: { OS: "web" }, AppState: { currentState: "active", addEventListener: () => {} }, useWindowDimensions: () => ({ width: 1, height: 1 }) }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: {} }));
 vi.mock("@react-native-community/netinfo", () => ({ default: {} }));
@@ -52,8 +54,25 @@ describe("colors", () => {
 });
 describe("what is saved on the device", () => {
   it("leaves out health information and rosters", () => {
-    for (const [s, n] of [["camp", "health"], ["camp", "campers"], ["camp", "round"], ["camp", "care"], ["camp", "arrival"], ["events", "club"], ["events", "areaClubs"], ["events", "areaClub"]]) expect(maySave(["x", s, n, {}]), n).toBe(false);
+    for (const [s, n] of [["camp", "health"], ["camp", "campers"], ["camp", "round"], ["camp", "care"], ["camp", "arrival"], ["events", "club"], ["events", "areaClubs"], ["events", "areaClub"], ["events", "desks"], ["events", "desk"], ["camp", "threads"]]) expect(maySave(["x", s, n, {}]), n).toBe(false);
     expect(maySave(["x", "events", "registrations", {}])).toBe(true);
+  });
+  it("leaves out an unsent message to the camp nurse, and keeps one to the office", () => {
+    const { message } = campContract as Contract;
+    expect(staysOff(message!, { threadId: null, to: "nurse" })).toBe(true); expect(staysOff(message!, { threadId: null, to: "office" })).toBe(false);
+  });
+});
+describe("a long chat", () => {
+  const read = (events: ReturnType<typeof practiceEvents>, before?: string) => events.run("dana", "conversation", { groupId: "lounge", before }) as Parameters<typeof joinPages>[0][number];
+  it("goes back page by page to the first message, with none missing or twice", () => {
+    const events = practiceEvents(), pages = [read(events)];
+    // A new message in between must not shift the older pages.
+    events.run("dana", "send", { groupId: "lounge", body: "New one", replyToId: null, rid: "test-older-1" });
+    while (pages.at(-1)!.olderThan) pages.push(read(events, pages.at(-1)!.olderThan!));
+    expect(pages.length).toBeGreaterThan(2);
+    const all = events.db.groups.find((g) => g.id === "lounge")!.messages.map((m) => m.id);
+    expect(pages.flatMap((p) => p.messages)).toHaveLength(all.length - 1); expect(joinPages(pages).map((m) => m.id)).toEqual(all.slice(0, -1));
+    expect(joinPages([pages[0]!, pages[0]!])).toHaveLength(pages[0]!.messages.length);
   });
 });
 describe("links from the systems", () => {

@@ -25,7 +25,8 @@ repository. The shapes are in `src/contract/events.ts` as zod schemas you can co
 **Later:** My Club quick jobs, family and slips, classes, event desk, review queue.
 
 **Later, for leaders over many clubs** (a new part of the proposal, not agreed yet): three roles in `me` (`areaCoordinator`,
-`youthAdmin`, `clubsAdmin`; one person can hold several), `areaClubs` and `areaClub`, and `desks`, the events a person may check people in for. A youth admin starts the same recorded
+`youthAdmin`, `clubsAdmin`; one person can hold several), `areaClubs` and `areaClub`, and `desks`, the events a person may check people in for. The
+check-in list needs the second step, and carries no money or pass codes. A youth admin starts the same recorded
 two-hour, view-only view as on the website first (`clubView`, `startClubView`, `stopClubView`). Each follows what
 that role can already see on the website. These people sign in there in different ways, so this waits on the sign-in choice.
 

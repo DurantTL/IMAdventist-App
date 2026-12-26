@@ -419,7 +419,7 @@ Answer
 
 ### `GET /groups/:groupId`
 
-**conversation**. The newest page of messages, oldest first. Reading marks the group read.
+**conversation**. One page of messages, oldest first: the newest page, or with `before`, the page just before that message. `olderThan` is the oldest message on this page, to send as the next `before`, or null when nothing is older. Reading does not mark the group read: `readGroup` does.
 
 Input
 
@@ -448,6 +448,18 @@ Answer
     notify: "ALL" | "ANNOUNCEMENTS" | "OFF"
   }
   memberCount: integer
+  pinned: [{
+    id: string
+    author: { id: string, name: string }
+    isOwn: boolean
+    createdAt: string
+    state: "shown" | "deleted" | "hidden"
+    body: string
+    pinned: boolean
+    reported: boolean
+    replyTo: { id: string, authorName: string, snippet: string } | null
+    reactions: [{ key: "like" | "love" | "pray" | "laugh" | "celebrate", count: integer, mine: boolean }]
+  }]  // Every pinned message, oldest first, whichever page it is on
   messages: [{
     id: string
     author: { id: string, name: string }
@@ -462,6 +474,22 @@ Answer
   }]
   olderThan: string | null
 }
+```
+
+### `POST /groups/:groupId/read`
+
+**readGroup**. This person has seen everything up to this message. An older message than last time changes nothing.
+
+Input
+
+```
+{ groupId: string, messageId: string }
+```
+
+Answer
+
+```
+{ ok: true }
 ```
 
 ### `POST /groups/:groupId/messages`
@@ -909,7 +937,7 @@ Answer
 
 ### `GET /desk`
 
-**desks**. The events this person may check people in for, from their check-in permission on each event and not from a role name. An event drops off the day after it ends. Empty for everyone else.
+**desks** (needs the second step). The events this person may check people in for, from their check-in permission on each event and not from a role name. An event drops off the day after it ends. Empty for everyone else.
 
 Answer
 
@@ -919,7 +947,7 @@ Answer
 
 ### `GET /desk/:eventId`
 
-**desk**. The check-in list, for an event in `desks` only.
+**desk** (needs the second step). The check-in list, for an event in `desks` only. No money and no pass codes: the system reads a scanned pass itself.
 
 Input
 
@@ -934,28 +962,16 @@ Answer
   eventName: string
   parties: [{
     id: string
-    eventId: string
-    eventName: string
-    startsAt: string
-    place: string
     label: string
-    status: "submitted" | "confirmed" | "waitlisted" | "cancelled"
-    people: [{
-      id: string
-      name: string
-      pass: string  // What the pass QR code holds
-      checkedInAt: string | null
-    }]
     lodging: string
-    totalCents: integer
-    paidCents: integer
+    people: [{ id: string, name: string, checkedInAt: string | null }]
   }]
 }
 ```
 
 ### `POST /desk/:eventId/check-ins`
 
-**deskCheckIn** (may be sent late, once per `rid`). Check people in by list or by a scanned pass.
+**deskCheckIn** (needs the second step; may be sent late, once per `rid`). Check people in by list or by a scanned pass.
 
 Input
 
@@ -971,7 +987,7 @@ Answer
 
 ### `POST /desk/:eventId/undo`
 
-**deskUndo**. Undo a check-in.
+**deskUndo** (needs the second step). Undo a check-in.
 
 Input
 
@@ -1309,7 +1325,7 @@ Answer
 
 ### `GET /threads`
 
-**threads**. Messages between a family and camp. Staff get the ones their job answers.
+**threads** (never saved on the device). Messages between a family and camp. Staff get the ones their job answers.
 
 Answer
 
@@ -1318,6 +1334,7 @@ Answer
   threads: [{
     id: string
     with: string
+    to: "office" | "nurse"  // Who at camp answers it
     about: string
     unread: boolean
     messages: [{ id: string, mine: boolean, author: string, body: string, when: string }]
@@ -1327,7 +1344,7 @@ Answer
 
 ### `POST /threads`
 
-**message** (may be sent late, once per `rid`). Start a thread, or answer one.
+**message** (never saved on the device when `to` is `nurse`; may be sent late, once per `rid`). Start a thread, or answer one. In an answer, `to` is the thread's own `to`.
 
 Input
 
