@@ -103,7 +103,7 @@ export function KeyScroll({ children, ...more }: ScrollViewProps) {
 
 /* ---------- one screen ---------- */
 export function Screen({ title, detail, hero, children, foot, back, wide, plain, end, signingIn }: { title?: string; detail?: string; hero?: ReactNode; children: ReactNode; foot?: ReactNode; back?: boolean; wide?: boolean; plain?: boolean; end?: ReactNode; signingIn?: boolean }) {
-  const { c } = useLook();
+  const { c, scale } = useLook();
   const l = useLayout();
   const inset = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
@@ -118,7 +118,8 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
         <KeyScroll keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { void refresh(); }} tintColor={c.green} />}>
           {hero}
           <View style={[pad, { gap: 16, paddingTop: hero ? 4 : 18, width: "100%", maxWidth: wide ? undefined : l.maxWidth, alignSelf: "center" }]}>
-            {title ? <View style={s.between}><View style={[s.flex, { gap: 3 }]}><Txt kind="h1">{title}</Txt>{detail ? <Txt soft>{detail}</Txt> : null}</View>{end}</View> : null}
+            {/* What sits beside the title drops under it when a word of the title would break. */}
+            {title ? <View style={[s.between, { flexWrap: "wrap" }]}><View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 125 * scale, minWidth: 0, gap: 3 }}><Txt kind="h1">{title}</Txt>{detail ? <Txt soft>{detail}</Txt> : null}</View>{end}</View> : null}
             {children}
           </View>
         </KeyScroll>
