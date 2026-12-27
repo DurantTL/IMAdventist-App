@@ -296,6 +296,8 @@ describe("camp", () => {
     await as("pat").camp("incident", { kind: "illness", camperId: "sky", what: "Sky felt dizzy.", done: "Sat down", rid: rid(), doneAt });
     const now = await bell("sam"); expect(now).toHaveLength(had + 1); expect(now[0]).toMatchObject({ text: "A new incident report is ready to read.", read: false }); expect(JSON.stringify(now)).not.toMatch(/sky|dizzy|illness|pat/i); expect(await bell("pat")).toEqual([]);
     await as("sam").camp("incident", { kind: "safety", camperId: null, what: "Wet floor.", done: "Put a sign out", rid: rid(), doneAt }); expect(await bell("sam")).toHaveLength(had + 1);
+    const { reports } = await as("sam").camp("incidents", {}); expect(reports[0]!.when).toMatch(/^\w{3}, \w{3} \d+, \d+:\d\d/); for (const x of reports) await as("sam").camp("readIncident", { reportId: x.id });
+    expect((await bell("sam")).every((x) => x.read)).toBe(true);
   });
   it("shares a photo only when every child in it has a yes", async () => {
     await expect(as("morgan").camp("setPhotos", { childId: "riley", choice: "yes", version: 0 })).rejects.toMatchObject({ code: "CONFLICT" });
