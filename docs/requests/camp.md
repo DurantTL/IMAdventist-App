@@ -35,6 +35,7 @@ and when.
   on the website, and check-in waits for it.
 - `familyTold` only records that the family has been told. It sends nothing.
 - Updates, notices, alerts and staff to-dos never name a health matter or the nurse. Text that does is reworded before it is sent.
+  `docs/ALERTS.md` lists who gets an alert, for what, and the page it opens.
 - `countMedicines` carries `seen`, so a late count cannot undo a newer one.
 - Places are counted for each village. A week people apply for opens on the website. In a household week a grown-up signs up first.
 - Work sent late carries `doneAt`, the time it was done on the device.

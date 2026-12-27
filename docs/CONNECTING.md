@@ -38,6 +38,9 @@ The app asks for permission only when a person turns alerts on, and sends the sy
 Each system gets the address and sends its own alerts. The app also says whether it is a `test` or a `store` build, because Apple
 uses a different alert service for each.
 
+[Who gets an alert](ALERTS.md) lists what each system sends, to whom, and the page it opens. Practice mode follows the same list
+under the bell, and sends nothing to the phone's lock screen.
+
 ## What a phone keeps
 
 Saved screens and unsent work are encrypted, with a key in the phone's secure storage. Health information and club rosters are never in

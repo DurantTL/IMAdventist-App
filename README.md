@@ -52,5 +52,6 @@ can't be changed after the first store upload.
 - [What the app asks each system for](docs/API-CONTRACT.md)
 - [Sign-in, with every option open](docs/SIGN-IN.md)
 - [Connecting to the real systems](docs/CONNECTING.md)
+- [Who gets an alert, and when](docs/ALERTS.md)
 - [Before the app stores](docs/BEFORE-RELEASE.md)
 - Requests to paste to the other projects: [IMAdventist](docs/requests/imadventist.md), [camp](docs/requests/camp.md)

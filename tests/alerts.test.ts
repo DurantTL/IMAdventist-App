@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { people } from "@/practice/accounts";
+import { practiceCamp } from "@/practice/camp";
 import { practiceEvents } from "@/practice/events";
 import { alertTo, type Notice } from "@/practice/system";
 
@@ -96,5 +97,65 @@ describe("alerts from events and clubs", () => {
     expect(told()).toEqual({ dana: ["People on your sign-up are checked in at Honors Weekend. /events/passes"] });
     for (const personId of ["R-1042-1", "R-1042-2"]) run("taylor", "deskUndo", { eventId: "honors", personId });
     expect(JSON.stringify(run("dana", "notices"))).not.toContain("checked in");
+  });
+});
+
+describe("alerts from camp", () => {
+  const checkIn = (camperId: string, sick = false) => ({ camperId, filledIn: {}, screening: [sick, false, false, false], note: sick ? "A cough." : "", signature: { name: "Sample Parent" }, careVersion: 1, rid: rid(), doneAt });
+  /** Riley, whose family has an account, ready for the desk. */
+  const ready = (run: ReturnType<typeof bells>["run"]) => run("noel", "countMedicines", { camperId: "riley", counts: { m1: 7 }, seen: 0, rid: rid(), doneAt });
+
+  it("go back and forth with a family’s messages", () => {
+    const { run, told } = bells(practiceCamp());
+    run("morgan", "message", { threadId: null, childId: "riley", to: "nurse", body: "Hello", rid: rid() });
+    const ask = ["A family sent camp a message. /camp/messages"]; expect(told()).toEqual({ noel: ask, sam: ask, skyler: ask });
+    const { threads } = run<{ threads: { id: string }[] }>("noel", "threads");
+    run("noel", "message", { threadId: threads[0]!.id, childId: null, to: "nurse", body: "Hi", rid: rid() });
+    expect(told()).toEqual({ morgan: ["Camp sent you a message. /camp/messages"] });
+    run("kim", "message", { threadId: null, childId: "riley", to: "office", body: "Hi", rid: rid() });
+    expect(told()).toEqual({ morgan: ["Camp sent you a message. /camp/messages"] });
+  });
+  it("follow a camper from the count to the way home, and correct a mistake", () => {
+    const { run, told, look } = bells(practiceCamp());
+    ready(run); expect(told()).toEqual({ kim: ["A camper is ready for check-in. /arrive/riley"] });
+    run("kim", "checkIn", { ...checkIn("riley", true), filledIn: { signature: "Morgan Reed" } });
+    const care = ["There is something new to look at for a camper. /care"];
+    expect(told()).toEqual({ morgan: ["Your camper is checked in at camp. /camp/child/riley"], pat: ["Campers have arrived. /campers"], noel: care, sam: care, skyler: care });
+    run("noel", "recordDose", { doseId: "m1", day: run<{ day: string }>("noel", "round").day, seen: 0, status: "refused", rid: rid(), doneAt });
+    expect(told()).toEqual({ sam: care, skyler: care });
+    run("noel", "returnMedicines", { camperId: "riley", medicineIds: ["m1"], rid: rid(), doneAt }); expect(told()).toEqual({ kim: ["A camper is ready to go home. /arrive/riley"] });
+    run("kim", "checkOut", { camperId: "riley", who: "Alex Reed", idChecked: true, signature: { name: "Alex Reed" }, rid: rid(), doneAt });
+    expect(told()).toEqual({ morgan: ["Your camper went home with someone on your pickup list. /camp/child/riley"], pat: ["Campers have gone home. /campers"] });
+    run("kim", "undoArrival", { camperId: "riley", step: "checkOut" });
+    expect(look("morgan")).toEqual(["Correction: your camper is still at camp. /camp/child/riley"]); expect(JSON.stringify(run("morgan", "notices"))).not.toContain("went home");
+  });
+  it("tell camp what a family changed, and only when it changed", () => {
+    const { run, told } = bells(practiceCamp());
+    run("morgan", "setPickup", { childId: "riley", people: ["Alex Reed", "Morgan Reed"] }); expect(told()).toEqual({});
+    run("morgan", "setPickup", { childId: "riley", people: ["Morgan Reed"] });
+    const pickup = ["A family changed who may pick up their camper. /arrive/riley"]; expect(told()).toEqual({ sam: pickup, skyler: pickup, noel: pickup, kim: pickup });
+    run("morgan", "setPhotos", { childId: "riley", choice: "yes", version: 1 }); expect(told()).toEqual({});
+    run("morgan", "setPhotos", { childId: "riley", choice: "no", version: 1 });
+    const photo = ["A family changed their photo choice. /arrive/riley"]; expect(told()).toEqual({ sam: photo, skyler: photo, kim: photo });
+    run("morgan", "signUp", { childId: null, first: "Sample", last: "Reed", birthDate: `${new Date().getFullYear() - 11}-01-02`, village: "male", weekId: "jr2", rid: rid() });
+    const wait = ["Someone joined the waitlist for Junior 2 Camp. /"]; expect(told()).toEqual({ sam: wait, skyler: wait, kim: wait });
+  });
+  it("tell the nurse and director about each other’s work, and the family only that a form changed", () => {
+    const { run, told } = bells(practiceCamp());
+    run("sam", "correctForm", { camperId: "riley", allergies: "Peanuts", food: "None", limits: "None" });
+    const care = ["There is something new to look at for a camper. /care"];
+    expect(told()).toEqual({ morgan: ["Camp updated a form. Please check it. /camp/child/riley"], noel: care, skyler: care });
+    run("noel", "addVisit", { camperId: "nova", text: "Scraped knee.", care: "Bandage", familyTold: false, rid: rid(), doneAt }); expect(told()).toEqual({ sam: care, skyler: care });
+    run("pat", "behaviorNote", { camperId: "nova", text: "Helped a friend.", rid: rid(), doneAt });
+    const note = ["A new note about a camper is in the camp system. /"]; expect(told()).toEqual({ noel: note, sam: note, skyler: note });
+  });
+  it("name no camper and no health matter, whatever happens", () => {
+    const camp = practiceCamp(), { run } = bells(camp);
+    ready(run); run("kim", "checkIn", { ...checkIn("riley", true), filledIn: { signature: "Morgan Reed" } });
+    run("noel", "correctForm", { camperId: "riley", allergies: "Peanuts", food: "None", limits: "None" }); run("noel", "addVisit", { camperId: "riley", text: "Cough.", care: "Rest", familyTold: false, rid: rid(), doneAt });
+    run("pat", "incident", { kind: "injury", camperId: "nova", what: "Fell on the trail.", done: "Sat down.", rid: rid(), doneAt }); run("pat", "behaviorNote", { camperId: "nova", text: "Helped a friend.", rid: rid(), doneAt });
+    const said = camp.db.notices.map((x) => x.text).join(" ");
+    expect(camp.db.notices.length).toBeGreaterThan(8); expect(said).not.toMatch(/medicine|health|nurse|allerg|sick|injur/i);
+    for (const k of camp.db.kids) expect(said).not.toContain(k.first);
   });
 });
