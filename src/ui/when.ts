@@ -28,3 +28,5 @@ export function birthDay(typed: string, now = new Date()) {
 }
 /** Whole years old on a day. Both are YYYY-MM-DD. */
 export const ageOn = (born: string, on: string) => Number(on.slice(0, 4)) - Number(born.slice(0, 4)) - (on.slice(5) < born.slice(5) ? 1 : 0);
+/** "a", "a and b", "a, b and c". */
+export const listed = (all: string[]) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);

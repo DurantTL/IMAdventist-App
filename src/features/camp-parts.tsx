@@ -8,6 +8,8 @@ import { Avatar, Btn, Card, Loaded, Row, Txt, Wrap, s } from "@/ui/kit";
 import { useLook } from "@/ui/theme";
 import { count } from "@/ui/when";
 
+export const incidentWords = { injury: "Injury", illness: "Illness", behavior: "Behavior", safety: "Safety" } as const;
+
 /** Counts work that is waiting on this device as done, so a camper is not checked in or a medicine counted twice. */
 export function useCampers() {
   const list = useRead("camp", "campers", {}, { every: 20_000 });

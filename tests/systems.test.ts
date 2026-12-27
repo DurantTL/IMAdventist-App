@@ -281,6 +281,22 @@ describe("camp", () => {
     await expect(as("kim").camp("behaviorNote", { camperId: "sky", text: "Not a job that writes notes.", rid: rid(), doneAt })).rejects.toMatchObject({ status: 403 });
     await expect(as("morgan").camp("behaviorNote", { camperId: "riley", text: "Not staff at all.", rid: rid(), doneAt })).rejects.toMatchObject({ status: 403 });
   });
+  it("shows every incident to the camp director, and anyone else only their own", async () => {
+    const send = (who: string, what: string) => as(who).camp("incident", { kind: "safety", camperId: "sky", what, done: "Told the desk", rid: rid(), doneAt });
+    await send("pat", "A loose board on the dock."); await send("noel", "The gate was open."); const what = async (who: string) => (await as(who).camp("incidents", {})).reports.map((x) => x.what);
+    expect((await what("sam")).slice(0, 2)).toEqual(["The gate was open.", "A loose board on the dock."]); expect(await what("noel")).toEqual(["The gate was open."]); expect(await what("pat")).not.toContain("The gate was open."); expect(await what("kim")).toEqual([]);
+    await expect(as("morgan").camp("incidents", {})).rejects.toMatchObject({ status: 403 });
+    const todo = async () => (await as("sam").camp("today", {})).todos.find((x) => x.link === "/campers/incident")?.title, fresh = async () => (await as("sam").camp("incidents", {})).reports.filter((x) => !x.read);
+    const before = await fresh(); expect(await todo()).toBe(`${before.length} new reports to read`);
+    await expect(as("pat").camp("readIncident", { reportId: before[0]!.id })).rejects.toMatchObject({ status: 403 });
+    await as("sam").camp("readIncident", { reportId: before[0]!.id }); expect(await fresh()).toHaveLength(before.length - 1); expect((await as("noel").camp("incidents", {})).reports[0]!.read).toBe(true);
+  });
+  it("alerts the camp director about a report, without a name or details", async () => {
+    const bell = async (who: string) => (await as(who).camp("notices", {})).notices.filter((x) => x.link === "/campers/incident"); const had = (await bell("sam")).length;
+    await as("pat").camp("incident", { kind: "illness", camperId: "sky", what: "Sky felt dizzy.", done: "Sat down", rid: rid(), doneAt });
+    const now = await bell("sam"); expect(now).toHaveLength(had + 1); expect(now[0]).toMatchObject({ text: "A new incident report is ready to read.", read: false }); expect(JSON.stringify(now)).not.toMatch(/sky|dizzy|illness|pat/i); expect(await bell("pat")).toEqual([]);
+    await as("sam").camp("incident", { kind: "safety", camperId: null, what: "Wet floor.", done: "Put a sign out", rid: rid(), doneAt }); expect(await bell("sam")).toHaveLength(had + 1);
+  });
   it("shares a photo only when every child in it has a yes", async () => {
     await expect(as("morgan").camp("setPhotos", { childId: "riley", choice: "yes", version: 0 })).rejects.toMatchObject({ code: "CONFLICT" });
     const seen = (await as("morgan").camp("photos", {})).photos.map((p) => p.id);
