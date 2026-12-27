@@ -5,7 +5,7 @@ import { config } from "@/config";
 import { outbox, resetPractice, say, signOut, useDo, useRead, useWaiting } from "@/data/app";
 import { groupOpen } from "@/data/areas";
 import { usePerson } from "@/data/person";
-import { setPrefs, usePrefs } from "@/data/prefs";
+import { forgetPrefs, setPrefs, usePrefs } from "@/data/prefs";
 import { turnOnAlerts } from "@/features/alerts";
 import { Avatar, Btn, Card, Chips, Cols, Field, Loaded, Pill, Row, Txt } from "@/ui/kit";
 import { Screen, Sheet } from "@/ui/shell";
@@ -66,5 +66,5 @@ function Edit({ phone, onClose }: { phone: string; onClose: () => void }) {
 function Remove({ onDone }: { onDone: () => void }) {
   const go = useDo("events", "deleteAccount");
   const [word, setWord] = useState("");
-  return <><Txt>This asks the conference to delete your account, posts and messages. Records the conference must keep, such as payments and signed forms, stay as the privacy policy says.</Txt><Txt>If you have a camp family account, camp keeps its own records. Message the camp office to delete those.</Txt><Field label="Type DELETE to go on" value={word} onChangeText={setWord} autoCapitalize="characters" /><Btn wide tone="red" label="Delete my account" disabled={word.trim().toUpperCase() !== "DELETE"} busy={go.busy} onPress={async () => { if (await go.run({})) { say("Your account will be deleted. You are signed out."); onDone(); await signOut(); } }} /></>;
+  return <><Txt>This asks the conference to delete your account, posts and messages. Records the conference must keep, such as payments and signed forms, stay as the privacy policy says.</Txt><Txt>If you have a camp family account, camp keeps its own records. Message the camp office to delete those.</Txt><Field label="Type DELETE to go on" value={word} onChangeText={setWord} autoCapitalize="characters" /><Btn wide tone="red" label="Delete my account" disabled={word.trim().toUpperCase() !== "DELETE"} busy={go.busy} onPress={async () => { if (await go.run({})) { say("Your account will be deleted. You are signed out."); onDone(); forgetPrefs(); await signOut(); } }} /></>;
 }

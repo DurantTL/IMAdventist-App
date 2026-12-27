@@ -228,6 +228,13 @@ const jobs = {
     // A link to the other side takes the menu with it.
     await t.tap(/^2 clubs have a report past due/); await t.seen(t.p.getByRole("tab", { name: "Clubs" })).waitFor(); await t.done();
   },
+  async ownLook() {
+    // One phone, two people: each keeps their own words and colors.
+    const t = await person("phone"), look = () => t.seen(t.p.getByText("How it looks")).first().evaluate((e) => { const { fontSize, color } = getComputedStyle(e); return `${fontSize} ${color}`; });
+    await t.signIn("Pat"); await t.menu("Me"); const plain = await look(); await t.pick("Largest"); await t.pick("Dark"); const pat = await look(); assert.notEqual(pat, plain); await t.look("own-look");
+    await t.signIn("Skyler"); await t.menu("Me"); assert.equal(await look(), plain, "the next person starts with normal words and colors"); await t.pick("Large");
+    await t.signIn("Pat"); await t.menu("Me"); assert.equal(await look(), pat, "the first person gets their own look back"); await t.done();
+  },
   async teen() {
     const t = await person("phone"); await t.signIn("Jo"); await t.menu("Community"); assert.equal(await t.seen(t.p.getByRole("radio", { name: "Feed" })).count(), 0, "teens have no event feed");
     await t.tap(/^TLT team/); await t.tap("I agree"); await t.sees("Their parents can read it."); await t.look("teen-chat"); await t.done();
