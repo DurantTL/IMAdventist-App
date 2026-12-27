@@ -52,6 +52,8 @@ and when.
 - Whether camp keeps `doneAt` beside the arrival time.
 - Whether staff can correct every answer on the form, with the old answer and a reason kept.
 - Whether incidents get more kinds than injury, illness, behavior and safety.
+- Whether staff can read incident reports in the app. In practice mode the camp director reads every report, and anyone else sees only
+  the ones they sent. The director gets an alert that a report is ready, with no name and no details.
 - Whether the app can hold a place before payment.
 - Whether a nurse visit can send the family an update that camp will call.
 

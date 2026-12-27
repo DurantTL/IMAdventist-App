@@ -5,7 +5,7 @@ import { usePerson } from "./person";
 /** One bell for both systems. Each keeps its own list, and only the phone puts them side by side. */
 export function useNotices() {
   const p = usePerson();
-  const camp = useAreas().has("camp") && (p.campFamily || !!p.campRole);
+  const areas = useAreas(), camp = (p.campFamily && areas.has("camp")) || (!!p.campRole && areas.has("campStaff"));
   const events = useRead("events", "notices", {}, { every: 60_000 }), fromCamp = useRead("camp", "notices", {}, { every: 60_000, enabled: camp });
   const readEvents = useDo("events", "readNotices"), readCamp = useDo("camp", "readNotices");
   const notices = [

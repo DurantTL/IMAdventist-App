@@ -1850,7 +1850,7 @@ Answer
 
 ### `POST /staff/incidents`
 
-**incident** (health information; may be sent late, once per `rid`). Any staff member can send one. The camp director reads them.
+**incident** (health information; may be sent late, once per `rid`). Any staff member can send one. The camp director gets a notice and an alert that say a report is ready, with no name and no details, and reads it with `incidents`.
 
 Input
 
@@ -1863,6 +1863,43 @@ Input
   rid: string
   doneAt: string  // When it was done on the device, ISO 8601. It may arrive later. Camp keeps the arrival time today, and whether it also keeps this one is not decided
 }
+```
+
+Answer
+
+```
+{ ok: true }
+```
+
+### `GET /staff/incidents`
+
+**incidents** (health information). This week's incident reports, newest first. The camp director gets every one. Anyone else gets only the ones they sent.
+
+Answer
+
+```
+{
+  reports: [{
+    id: string
+    kind: "injury" | "illness" | "behavior" | "safety"
+    about: string  // The camper's short name. Empty for a staff member or visitor
+    what: string
+    done: string
+    by: string
+    when: string
+    read: boolean  // The camp director has read it
+  }]
+}
+```
+
+### `POST /staff/incidents/:reportId/read`
+
+**readIncident** (health information). Mark a report as read. Camp director only.
+
+Input
+
+```
+{ reportId: string }
 ```
 
 Answer
