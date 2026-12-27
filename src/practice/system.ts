@@ -50,6 +50,26 @@ export class PracticeSystem<C extends Contract, D extends { done: Done }> {
   }
 }
 
+/** One line under a person's bell. `about` says what it is for, and stays in the system. */
+export type Notice = { id: string; to: string; text: string; at: number; read: boolean; link: string; about: string };
+/** The newest alerts kept for each person. */
+const KEEP = 100;
+/**
+ * Puts an alert under the bell of each person in `to`, but never of whoever caused it. A second one about the same
+ * thing moves the unread one to the top, so ten new messages are one alert.
+ */
+export function alertTo(list: Notice[], from: string | null, to: string[], text: string, link: string, about = `${link} ${text}`) {
+  for (const person of new Set(to)) {
+    if (person === from) continue;
+    const old = list.findIndex((x) => x.to === person && !x.read && x.about === about);
+    if (old >= 0) list.splice(old, 1);
+    list.unshift({ id: newId("n"), to: person, text, at: Date.now(), read: false, link, about });
+    list.filter((x) => x.to === person).slice(KEEP).forEach((x) => list.splice(list.indexOf(x), 1));
+  }
+}
+/** What an unread alert said is no longer so. */
+export const takeBack = (list: Notice[], about: string, person?: string) => { for (const x of list.filter((y) => !y.read && y.about === about && (!person || y.to === person))) list.splice(list.indexOf(x), 1); };
+
 let n = 0;
 export const newId = (p: string) => `${p}-${Date.now().toString(36)}-${(++n).toString(36)}`;
 export const clock = (d = new Date()) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });

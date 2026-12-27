@@ -19,7 +19,9 @@ export function useNotices() {
     if (e.length) await readEvents.run({ ids: e });
     if (unread.some((n) => n.system === "camp")) await readCamp.run({});
   };
+  /** Opening an alert reads it. Camp can only mark its whole list, so its alerts wait for the button. */
+  const opened = (n: (typeof notices)[number]) => { if (!n.read && n.system === "events") void readEvents.run({ ids: [n.id] }); };
   // Camp's list still shows when IMAdventist can't be reached, and the other way round.
   const list = events.data || !notices.length ? events : fromCamp;
-  return { list: { ...list, data: list.data && notices }, unread: unread.length, markRead, busy: readEvents.busy || readCamp.busy };
+  return { list: { ...list, data: list.data && notices }, unread: unread.length, markRead, opened, busy: readEvents.busy || readCamp.busy };
 }

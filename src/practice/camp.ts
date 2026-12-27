@@ -2,7 +2,7 @@ import { campContract, type incidentKinds, type CampContract, type Camper, type 
 import type { Handlers } from "@/contract/core";
 import { ageOn } from "@/ui/when";
 import { people, personById } from "./accounts";
-import { clock, newId, no, PracticeSystem, type Done } from "./system";
+import { alertTo, clock, newId, no, PracticeSystem, takeBack, type Done, type Notice } from "./system";
 
 type Med = { id: string; name: string; dose: string; time: string; reason: string; how: string; started: string; brought: number; counted: boolean; returned: boolean; status: "due" | "given" | "refused" | "missed"; when: string; times: string[] };
 type Kid = {
@@ -59,7 +59,7 @@ export function seedCamp() {
     notes: [] as { id: string; camper: string; text: string; by: string; at: string }[],
     opened: [] as { camper: string; by: string; at: string }[],
     news: [{ id: "nw1", title: "Check-in starts at 2:00 PM", text: "Come to the lodge first. Forms finished at home use the fast lane.", when: "Today", weekId: null as string | null }, { id: "nw3", title: "Closing program is Sunday at 9:00 AM", text: "Families are welcome in the lodge.", when: "Today", weekId: "jr1" as string | null }, { id: "nw2", title: "Write to your camper", text: "Drop letters at the office on arrival day and camp hands them out through the week.", when: "Yesterday", weekId: null as string | null }],
-    notices: [{ id: "cn1", to: "morgan", text: "Camp starts today. See what is left to do.", at: Date.now() - 3 * 3_600_000, read: false, link: "/camp" }],
+    notices: [{ id: "cn1", to: "morgan", text: "Camp starts today. See what is left to do.", at: Date.now() - 3 * 3_600_000, read: false, link: "/camp", about: "cn1" }] as Notice[],
     photos: [{ id: "ph1", title: "Evening on the lake", image: "sunset", kids: ["riley"] }, { id: "ph2", title: "Canoe dock", image: "dock", kids: ["riley", "avery"] }, { id: "ph3", title: "Trail walk", image: "nature", kids: ["harper", "riley"] }],
   };
 }
@@ -92,8 +92,20 @@ function handlers(db: CampDb): Handlers<CampContract> {
   const seats = (a: string, w: string | null) => db.activities.find((x) => x.id === a)!.seats - db.kids.filter((k) => k.weekId === w && k.acts.includes(a)).length;
   const status = (k: Kid) => (k.left ? "home" as const : k.arrived ? "here" as const : "coming" as const);
   /** Puts a line in the bell list of everyone with one of these camp jobs, but not of whoever caused it. It says that something is new, never who or what it is about. */
-  const alert = (from: string, jobs: CampRole[], text: string, link: string) => { for (const p of people) if (p.camp && jobs.includes(p.camp) && p.id !== from) db.notices.unshift({ id: newId("cn"), to: p.id, text, at: Date.now(), read: false, link }); };
+  const alert = (from: string, jobs: CampRole[], text: string, link: string, about?: string) => alertTo(db.notices, from, people.filter((p) => p.camp && jobs.includes(p.camp)).map((p) => p.id), text, link, about);
   const tell = (k: Kid, text: string) => k.updates.unshift({ id: newId("u"), text, when: clock() });
+
+  /** The bell of the family of this camper. No camper is named: a family may have several, and the list is kept on the phone. */
+  const alertFamily = (k: Kid, text: string, about: string) => alertTo(db.notices, null, [k.parent], text, `/camp/child/${k.id}`, `${about}:${k.id}`);
+  /** Replaces an alert that was wrong. A family that already read it still hears of the correction. */
+  const corrected = (k: Kid, about: string, text: string) => { takeBack(db.notices, `${about}:${k.id}`); alertFamily(k, text, about); };
+  /** For the nurse and camp director. It never says that it is about health. */
+  const alertCare = (from: string, about: string) => alert(from, NURSE, "There is something new to look at for a camper.", "/care", about);
+  /** A message with camp: the family hears of an answer, and the camp desk that answers hears of a question. The director answers any of them. */
+  const wrote = (p: { id: string; camp: CampRole | null }, to: ThreadDesk, family: string) => (p.camp
+    ? alertTo(db.notices, p.id, people.filter((x) => x.family && x.name === family).map((x) => x.id), "Camp sent you a message.", "/camp/messages")
+    : alert(p.id, [to, "director"], "A family sent camp a message.", "/camp/messages"));
+  const deskLink = (k: Kid) => `/arrive/${k.id}`;
 
   const held = (k: Kid) => k.meds.filter((m) => m.brought > 0 && !m.returned);
   const toCount = (k: Kid) => k.meds.filter((m) => !m.counted);
@@ -156,7 +168,7 @@ function handlers(db: CampDb): Handlers<CampContract> {
       if (years < w.minAge || years > w.maxAge) no(`${w.name} is for ages ${w.ages}.`);
       if (w.household && years < 18 && !db.kids.some((x) => x.parent === p.id && x.weekId === w.id && grownUp(x))) no("Sign up a grown-up for this week first. Then add the children.");
       if (!k) { k = { ...structuredClone(db.kids.find((x) => x.id === "jordan")!), id: newId("k"), parent: p.id, first: v.first, last: v.last, acts: [], packed: [], pickup: [p.name], purchases: [], updates: [], meds: [], photos: "unanswered", signed: null, weekId: null }; db.kids.push(k); }
-      const full = taken(w.id, v.village) >= w.seats[v.village]; Object.assign(k, { born: v.birthDate, village: v.village, weekId: w.id, wait: full });
+      const full = taken(w.id, v.village) >= w.seats[v.village]; alert(p.id, ["director", "office"], full ? `Someone joined the waitlist for ${w.name}.` : `New sign-ups for ${w.name}.`, "/"); Object.assign(k, { born: v.birthDate, village: v.village, weekId: w.id, wait: full });
       return { childId: k.id, waitlisted: full };
     },
     chooseActivity: (id, v) => {
@@ -164,8 +176,11 @@ function handlers(db: CampDb): Handlers<CampContract> {
       join(k, v.activityId); return ok;
     },
     setPacked: (id, v) => { mine(id, v.childId).packed = v.packed; return ok; },
-    setPickup: (id, v) => { mine(id, v.childId).pickup = v.people; return ok; },
-    setPhotos: (id, v) => { if (v.version !== PHOTO.version) no("The photo wording has changed. Read it again.", "CONFLICT", 409); mine(id, v.childId).photos = v.choice; return ok; },
+    setPickup: (id, v) => {
+      const k = mine(id, v.childId), same = k.pickup.length === v.people.length && k.pickup.every((x) => v.people.includes(x)); k.pickup = v.people;
+      if (!same && here().includes(k) && status(k) !== "home") alert(id!, DESK, "A family changed who may pick up their camper.", deskLink(k)); return ok;
+    },
+    setPhotos: (id, v) => { if (v.version !== PHOTO.version) no("The photo wording has changed. Read it again.", "CONFLICT", 409); const k = mine(id, v.childId), before = k.photos; k.photos = v.choice; if (before !== "unanswered" && before !== v.choice && here().includes(k)) alert(id!, ["director", "office"], "A family changed their photo choice.", deskLink(k)); return ok; },
     setStoreLimit: (id, v) => { if (!STORE_LIMITS.includes(v.cents)) no("Choose a limit from the list."); mine(id, v.childId).limit = v.cents; return ok; },
     // A picture shows only when every child in it has a yes.
     photos: (id) => { const own = db.kids.filter((k) => k.parent === me(id).id); return { photos: db.photos.filter((p) => p.kids.some((k) => own.some((o) => o.id === k)) && p.kids.every((k) => db.kids.find((x) => x.id === k)?.photos === "yes")).map((p) => ({ id: p.id, title: p.title, image: p.image, children: own.filter((o) => p.kids.includes(o.id)).map((o) => o.first) })) }; },
@@ -177,14 +192,14 @@ function handlers(db: CampDb): Handlers<CampContract> {
     },
     message: (id, v) => {
       const p = me(id); const row = { id: newId("x"), by: p.name, family: !p.camp, body: v.body, when: clock() };
-      if (v.threadId) { const t = db.threads.find((x) => x.id === v.threadId && (p.camp ? p.camp === "director" || x.to === p.camp : x.family === p.name)) ?? no("That conversation was not found.", "NOT_FOUND", 404); t.messages.push(row); return ok; }
+      if (v.threadId) { const t = db.threads.find((x) => x.id === v.threadId && (p.camp ? p.camp === "director" || x.to === p.camp : x.family === p.name)) ?? no("That conversation was not found.", "NOT_FOUND", 404); t.messages.push(row); wrote(p, t.to, t.family); return ok; }
       if (!v.childId) no("Choose who it is about.");
       if (p.camp) {
         if (p.camp !== "director" && p.camp !== v.to) no("Your camp job can’t write to families here.", "NOT_ALLOWED", 403);
-        const k = camper(v.childId!); db.threads.unshift({ id: newId("t"), family: personById(k.parent)?.name ?? k.parent, about: k.first, to: v.to, messages: [row] }); return ok;
+        const k = camper(v.childId!); db.threads.unshift({ id: newId("t"), family: personById(k.parent)?.name ?? k.parent, about: k.first, to: v.to, messages: [row] }); wrote(p, v.to, personById(k.parent)?.name ?? k.parent); return ok;
       }
       if (!p.family) no("Only a family can start a conversation here.", "NOT_ALLOWED", 403);
-      db.threads.unshift({ id: newId("t"), family: p.name, about: mine(id, v.childId!).first, to: v.to, messages: [row] }); return ok;
+      db.threads.unshift({ id: newId("t"), family: p.name, about: mine(id, v.childId!).first, to: v.to, messages: [row] }); wrote(p, v.to, p.name); return ok;
     },
 
     today: (id) => {
@@ -210,10 +225,10 @@ function handlers(db: CampDb): Handlers<CampContract> {
       if (v.seen !== k.counts) no("Someone saved a count since you looked. Check it, then count again if you need to.", "CONFLICT", 409);
       if (toCount(k).some((m) => v.counts[m.id] === undefined)) no("Count each medicine. Enter 0 if it was not brought.");
       for (const m of k.meds) if (v.counts[m.id] !== undefined) { m.brought = v.counts[m.id]!; m.counted = true; }
-      k.counts++; return ok;
+      k.counts++; if (status(k) === "coming" && !missing(k).some((m) => m.key === "form")) alert(id!, ["office"], "A camper is ready for check-in.", deskLink(k), `ready:${k.id}`); return ok;
     },
     addMedicine: (id, v) => { staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) === "home") no(`${k.first} has gone home.`); if (!TIMES.includes(v.time)) no("Choose a time from the list."); if (status(k) === "coming") k.signed = null; k.meds.push({ id: newId("m"), name: v.name, dose: v.dose, time: v.time, reason: "", how: "", started: "", brought: v.brought, counted: true, returned: false, status: "due", when: "", times: [] }); return ok; },
-    returnMedicines: (id, v) => { staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) !== "here") no(`${k.first} is not at camp.`); for (const m of held(k)) if (v.medicineIds.includes(m.id)) m.returned = true; return ok; },
+    returnMedicines: (id, v) => { staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) !== "here") no(`${k.first} is not at camp.`); for (const m of held(k)) if (v.medicineIds.includes(m.id)) m.returned = true; if (!held(k).length) alert(id!, ["office"], "A camper is ready to go home.", deskLink(k), `leaving:${k.id}`); return ok; },
     checkIn: (id, v) => {
       staff(id, ...DESK); const k = camper(v.camperId);
       if (k.arrived) no(`${k.first} is already checked in.`);
@@ -227,7 +242,10 @@ function handlers(db: CampDb): Handlers<CampContract> {
       if (v.careVersion < 1 || v.careVersion > CARE.version) no("That care statement was not found.");
       if (need.includes("photo") && photo) { if (photo.version !== PHOTO.version) no("The photo wording has changed. Read it again.", "CONFLICT", 409); k.photos = photo.choice; }
       if (need.includes("activity") && activity) join(k, activity);
-      k.signed ??= "Today"; k.careVersion = v.careVersion; k.arrived = clock(new Date(v.doneAt)); tell(k, `${k.first} is checked in at camp.`); return ok;
+      k.signed ??= "Today"; k.careVersion = v.careVersion; k.arrived = clock(new Date(v.doneAt)); tell(k, `${k.first} is checked in at camp.`);
+      takeBack(db.notices, `ready:${k.id}`); alertFamily(k, "Your camper is checked in at camp.", "arrival"); alert(id!, ["counselor"], "Campers have arrived.", "/campers");
+      if (v.screening.includes(true)) alertCare(id!, `arrival:${k.id}`);
+      return ok;
     },
     checkOut: (id, v) => {
       staff(id, ...DESK); const k = camper(v.camperId);
@@ -235,13 +253,15 @@ function handlers(db: CampDb): Handlers<CampContract> {
       if (!k.pickup.includes(v.who)) no("This person is not on the pickup list. Do not release the camper.");
       if (toCount(k).length) no("The nurse or camp director counts the medicines first.");
       if (held(k).length) no("The nurse or camp director returns the medicines first.");
-      k.left = clock(new Date(v.doneAt)); k.leftWith = v.who; tell(k, `${k.first} went home with ${v.who}.`); return ok;
+      k.left = clock(new Date(v.doneAt)); k.leftWith = v.who; tell(k, `${k.first} went home with ${v.who}.`);
+      takeBack(db.notices, `leaving:${k.id}`); alertFamily(k, "Your camper went home with someone on your pickup list.", "leaving-camp"); alert(id!, ["counselor"], "Campers have gone home.", "/campers");
+      return ok;
     },
     undoArrival: (id, v) => {
       staff(id, ...DESK); const k = camper(v.camperId);
       if (v.step === "checkOut" ? !k.left : !k.arrived || !!k.left) no("That was already changed. Look again.", "CONFLICT", 409);
-      if (k.left) { k.left = null; k.leftWith = null; for (const m of k.meds) if (m.brought) m.returned = false; tell(k, `Correction: ${k.first} is still at camp.`); }
-      else if (k.arrived) { if (k.meds.some((m) => m.status !== "due" || m.times.length)) no("Medicines were recorded since arrival, so check-in stays."); k.arrived = null; tell(k, `Correction: ${k.first} is not checked in yet.`); }
+      if (k.left) { k.left = null; k.leftWith = null; for (const m of k.meds) if (m.brought) m.returned = false; tell(k, `Correction: ${k.first} is still at camp.`); corrected(k, "leaving-camp", "Correction: your camper is still at camp."); }
+      else if (k.arrived) { if (k.meds.some((m) => m.status !== "due" || m.times.length)) no("Medicines were recorded since arrival, so check-in stays."); k.arrived = null; tell(k, `Correction: ${k.first} is not checked in yet.`); corrected(k, "arrival", "Correction: your camper is not checked in yet."); }
       return ok;
     },
     round: (id) => { staff(id, ...NURSE); return { day: day(0), doses: here().filter((k) => status(k) === "here").flatMap((k) => k.meds.filter((m) => m.brought > 0).map((m) => ({ id: m.id, camperId: k.id, camper: short(k), cabin: k.cabin, medicine: m.name, dose: m.dose, time: m.time, asNeeded: m.time === AS_NEEDED, givenToday: m.times.length, allergies: k.form.allergies, status: m.status, when: m.when }))).sort((a, b) => Number(a.asNeeded) - Number(b.asNeeded) || (a.asNeeded ? 0 : timeValue(a.time) - timeValue(b.time))) }; },
@@ -258,6 +278,7 @@ function handlers(db: CampDb): Handlers<CampContract> {
         m.times = v.status === "given" ? [...m.times, when] : m.times.slice(0, -1); m.when = m.times.at(-1) ?? ""; return ok;
       }
       if (v.status !== "due" && m.status !== "due") no(`Already recorded as ${m.status} today.`, "ALREADY_RECORDED", 409);
+      if (v.status === "due") takeBack(db.notices, `dose:${m.id}`); else if (v.status !== "given") alertCare(id!, `dose:${m.id}`);
       m.status = v.status; m.times = v.status === "given" ? [when] : []; m.when = v.status === "due" ? "" : when; return ok;
     },
     care: (id) => { staff(id, ...NURSE); const at = here().filter((k) => status(k) === "here"); return {
@@ -265,13 +286,13 @@ function handlers(db: CampDb): Handlers<CampContract> {
       notBrought: at.flatMap((k) => k.meds.filter((m) => m.counted && !m.brought).map((m) => ({ camperId: k.id, camper: short(k), medicine: m.name }))),
       changes: db.changes.filter((c) => !c.read).map(({ read: _r, ...c }) => c), visits: db.visits, careGiven: CARE_GIVEN }; },
     form: (id, v) => { const p = staff(id, ...NURSE); const k = camper(v.camperId); db.opened.push({ camper: k.id, by: p.name, at: new Date().toISOString() }); return { camper: short(k), form: { ...k.form, medicines: k.meds, sections: sections(k) }, signed: k.signed, corrections: k.fixes }; },
-    correctForm: (id, v) => { const p = staff(id, ...NURSE); const k = camper(v.camperId); k.fixes.unshift({ id: newId("f"), by: p.name, when: clock() }); k.form = { allergies: v.allergies, food: v.food, limits: v.limits }; k.check = true; return ok; },
-    addVisit: (id, v) => { const p = staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) === "home") no(`${k.first} has gone home, so this was not added. Write it on the paper record.`); if (!CARE_GIVEN.includes(v.care)) no("Choose the care given from the list."); db.visits.unshift({ id: newId("v"), camper: short(k), text: v.text, care: v.care, when: clock(new Date(v.doneAt)), by: p.name, familyTold: v.familyTold }); return ok; },
+    correctForm: (id, v) => { const p = staff(id, ...NURSE); const k = camper(v.camperId); k.fixes.unshift({ id: newId("f"), by: p.name, when: clock() }); k.form = { allergies: v.allergies, food: v.food, limits: v.limits }; k.check = true; alertFamily(k, "Camp updated a form. Please check it.", "form"); alertCare(p.id, `form:${k.id}`); return ok; },
+    addVisit: (id, v) => { const p = staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) === "home") no(`${k.first} has gone home, so this was not added. Write it on the paper record.`); if (!CARE_GIVEN.includes(v.care)) no("Choose the care given from the list."); db.visits.unshift({ id: newId("v"), camper: short(k), text: v.text, care: v.care, when: clock(new Date(v.doneAt)), by: p.name, familyTold: v.familyTold }); alertCare(p.id, `visit:${k.id}`); return ok; },
     readChange: (id, v) => { staff(id, ...NURSE); for (const c of db.changes) if (c.id === v.changeId) c.read = true; return ok; },
-    incident: (id, v) => { const p = staff(id); db.incidents.push({ id: newId("i"), kind: v.kind, camper: v.camperId ? camper(v.camperId).id : "", what: v.what, done: v.done, by: p.name, at: v.doneAt }); alert(p.id, ["director"], "A new incident report is ready to read.", "/campers/incident"); return ok; },
+    incident: (id, v) => { const p = staff(id); db.incidents.push({ id: newId("i"), kind: v.kind, camper: v.camperId ? camper(v.camperId).id : "", what: v.what, done: v.done, by: p.name, at: v.doneAt }); alert(p.id, ["director"], "A new incident report is ready to read.", "/campers/incident", newId("incident")); return ok; },
     incidents: (id) => { const p = staff(id); return { reports: db.incidents.filter((x) => p.camp === "director" || x.by === p.name).map((x) => ({ id: x.id, kind: x.kind as (typeof incidentKinds)[number], about: x.camper ? short(camper(x.camper)) : "", what: x.what, done: x.done, by: x.by, when: clock(new Date(x.at)), read: !!x.read })).reverse() }; },
     readIncident: (id, v) => { staff(id, "director"); for (const x of db.incidents) if (x.id === v.reportId) x.read = true; return ok; },
-    behaviorNote: (id, v) => { const p = staff(id, "director", "nurse", "counselor"); db.notes.push({ id: newId("b"), camper: camper(v.camperId).id, text: v.text, by: p.name, at: v.doneAt }); return ok; },
+    behaviorNote: (id, v) => { const p = staff(id, "director", "nurse", "counselor"); db.notes.push({ id: newId("b"), camper: camper(v.camperId).id, text: v.text, by: p.name, at: v.doneAt }); alert(p.id, NURSE, "A new note about a camper is in the camp system.", "/"); return ok; },
   };
 }
 export const practiceCamp = () => new PracticeSystem(campContract, seedCamp, handlers);

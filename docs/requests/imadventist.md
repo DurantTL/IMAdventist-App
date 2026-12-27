@@ -19,7 +19,8 @@ repository. The shapes are in `src/contract/events.ts` as zod schemas you can co
 5. `web-link`: a link that works once, lasts about a minute, opens a named page signed in, and still asks for the second step.
 6. Community and groups: the same rules as `modules/community` and `modules/club-chat`, called from the app address. No
    author's ID is sent to the phone. Blocking looks new: it names a post or message, and both app stores ask for it.
-7. `devices`: Apple and Google alerts beside web push, with the same "something is new" wording.
+7. `devices`: Apple and Google alerts beside web push, with the same "something is new" wording. `docs/ALERTS.md` lists who
+   gets an alert, for what, and the page it opens.
 8. `DELETE /me`: account deletion a person can start themselves.
 
 **Later:** My Club quick jobs, family (slips open on the website), classes, event desk, review queue. Until a part is ready,

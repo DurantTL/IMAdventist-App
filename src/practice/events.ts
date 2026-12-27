@@ -1,7 +1,7 @@
 import { clubSignUps, eventsContract, reactions, topics, type EventsContract } from "@/contract/events";
 import type { Handlers } from "@/contract/core";
 import { people, personById } from "./accounts";
-import { newId, no, PracticeSystem, type Done } from "./system";
+import { alertTo, newId, no, PracticeSystem, takeBack, type Done, type Notice } from "./system";
 
 const H = 3_600_000, D = 24 * H;
 type Topic = (typeof topics)[number];
@@ -20,6 +20,7 @@ function friday(daysAhead: number) {
   d.setHours(19, 0, 0, 0);
   return d.getTime();
 }
+const sample = (id: string, to: string, text: string, hoursAgo: number, link: string): Notice => ({ id, to, text, at: Date.now() - hoursAgo * H, read: false, link, about: id });
 const party = (id: string, eventId: string, by: string, label: string, names: string[], lodging: string, each: number, paid = true, billed = "") => ({
   id, eventId, by, label, lodging, billed, status: "confirmed" as (typeof clubSignUps)[number], totalCents: names.length * each, paidCents: paid ? names.length * each : 0,
   people: names.map((name, i) => ({ id: `${id}-${i + 1}`, name, pass: `IMA:${id}-${i + 1}`, checkedInAt: null as string | null, undoneAt: 0, seeDesk: name === "Dee S." })),
@@ -97,13 +98,15 @@ export function seedEvents() {
     told: [] as { id: string; to: string; group: string; text: string; appeal: string }[],
     phones: { morgan: "(515) 555-0100", dana: "(515) 555-0101" } as Record<string, string>,
     notices: [
-      { id: "n1", to: "morgan", text: "Permission slip needed for Riley before Honors Weekend.", at: Date.now() - 4 * H, read: false, link: "/family" },
-      { id: "n2", to: "dana", text: "A parent asked to join a child to your club.", at: Date.now() - 7 * H, read: false, link: "/club" },
-      { id: "n3", to: "taylor", text: "Someone asked to join a group.", at: Date.now() - H, read: false, link: "/office/review" },
-      { id: "n4", to: "sam", text: "Campers arrive today from 2:00 PM.", at: Date.now() - 2 * H, read: false, link: "/arrive" },
-      { id: "n5", to: "jo", text: "Your honor classes for Honors Weekend are ready.", at: Date.now() - 9 * H, read: false, link: "/classes" },
-      { id: "n6", to: "alex", text: "Your class lists are ready.", at: Date.now() - 9 * H, read: false, link: "/classes" },
-    ],
+      sample("n1", "morgan", "A permission slip is needed before Honors Weekend.", 4, "/family"),
+      sample("n2", "dana", "A parent asked to join a child to your club.", 7, "/club"),
+      sample("n3", "taylor", "Someone asked to join a group.", 1, "/office/review"),
+      sample("n4", "sam", "Campers arrive today from 2:00 PM.", 2, "/arrive"),
+      sample("n5", "jo", "Your honor classes for Honors Weekend are ready.", 9, "/classes"),
+      sample("n6", "alex", "Your class lists are ready.", 9, "/classes"),
+      // A report is sent on the website. The alert names no club, because the club pages need a second step.
+      ...["jamie", "reese", "blair", "skyler"].map((to, i) => sample(`n${7 + i}`, to, "There is something new from a club you look after.", 5, "/clubs")),
+    ] as Notice[],
     clubs: [
       { id: "riverton-p", name: "Riverton Pathfinders", church: "Riverton church", kind: "pathfinder" as const, director: "dana", reports: "submitted" as "behind" | "submitted" | "reviewed",
         members: [kid("riley", "Riley R.", "Friend", false), kid("avery", "Avery K.", "Companion", false), kid("quinn", "Quinn T.", "Explorer", true), kid("rowan", "Rowan B.", "Companion", true), kid("emerson", "Emerson L.", "Ranger", true), kid("harper", "Harper V.", "Friend", false), kid("sky", "Sky M.", "Voyager", true), kid("finley", "Finley D.", "Friend", true)],
@@ -192,6 +195,11 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
   // Staff work every event. A youth admin works events at Camp Heritage, and a clubs administrator works club events.
   const desks = (id: string | null) => { const { roles } = who(id); return db.events.filter((e) => Date.parse(e.endsAt) + D > Date.now()).filter((e) => roles.includes("staff") || (roles.includes("youthAdmin") && e.place === "Camp Heritage") || (roles.includes("clubsAdmin") && e.id === CLUB_EVENT)); };
   const needDesk = (id: string | null, eventId: string) => { if (!desks(id).some((e) => e.id === eventId)) no("Your account can’t open this.", "NOT_ALLOWED", 403); };
+  const tell = (from: string | null, to: string[], text: string, link: string, about?: string) => alertTo(db.notices, from, to, text, link, about);
+  const office = () => people.filter((p) => p.roles.includes("staff")).map((p) => p.id);
+  const deskStaff = (eventId: string) => people.filter((p) => desks(p.id).some((e) => e.id === eventId)).map((p) => p.id);
+  /** Members who want to hear about what this person did in a group. `Admins only` leaves out everyone else's messages. */
+  const listening = (g: Grp, by: string) => Object.entries(g.members).filter(([id, m]) => !blocked(id).includes(by) && (m.notify === "ALL" || (m.notify === "ANNOUNCEMENTS" && !!g.members[by]?.admin))).map(([id]) => id);
   const reports = () => [
     ...db.posts.flatMap((p) => p.reports.filter((r) => r.open).map((r) => ({ id: r.id, where: event(p.eventId).name, author: nameOf(p.by), by: p.by, group: "", body: p.body, reason: r.reason, at: new Date(p.at).toISOString(), deletedByAuthor: p.deleted, row: p as { hidden: boolean; reports: typeof p.reports } }))),
     ...db.groups.flatMap((g) => g.messages.flatMap((m) => m.reports.filter((r) => r.open).map((r) => ({ id: r.id, where: g.name, author: nameOf(m.by), by: m.by, group: g.name, body: m.body, reason: r.reason, at: new Date(m.at).toISOString(), deletedByAuthor: m.deleted, row: m as { hidden: boolean; reports: typeof m.reports } })))),
@@ -228,7 +236,8 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
       const room = e.lodging.find((l) => l.id === (v.lodgingId ?? "none")) ?? no("Choose lodging from the list.");
       const r = { ...party(`R-${1100 + db.registrations.length}`, e.id, p.id, v.people.length > 1 ? `${p.name} and family` : p.name, v.people.map((x) => `${x.first} ${x.last}`), room.label, e.each, e.each === 0) };
       db.registrations.push(r);
-      db.notices.unshift({ id: newId("n"), to: p.id, text: `You’re registered for ${e.name}. Your community is open.`, at: Date.now(), read: false, link: `/events/${e.id}` });
+      tell(null, [p.id], `You’re registered for ${e.name}. Your community is open.`, `/events/${e.id}`);
+      tell(p.id, deskStaff(e.id), `New sign-ups for ${e.name}.`, `/office/desk/${e.id}`);
       return reg(r);
     },
     webLink: (id, { to }) => { who(id); if (!/^(pay|register|slip|requests|club|music|records|area:records|area:club|youth)(:|$)/.test(to)) no("That page was not found.", "NOT_FOUND", 404); return { url: `https://example.org/practice?to=${encodeURIComponent(to)}`, expiresAt: new Date(Date.now() + 60_000).toISOString() }; },
@@ -252,12 +261,16 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
     post: (id, v) => {
       if (space(id, v.eventId).paused) no("New posts are paused right now. You can still read.");
       if (db.conduct[id!] !== CONDUCT_VERSION) no("Accept the community rules first.", "CONDUCT_REQUIRED", 409);
-      if (v.parentId) post(id, v.eventId, v.parentId);
-      db.posts.push(makePost(id!, v.eventId, v.topic, v.body, 0, { parentId: v.parentId })); return ok;
+      const first = v.parentId ? post(id, v.eventId, v.parentId) : null, name = event(v.eventId).name;
+      db.posts.push(makePost(id!, v.eventId, v.topic, v.body, 0, { parentId: v.parentId }));
+      if (first && !blocked(first.by).includes(id!)) tell(id, [first.by], `Someone answered your post in ${name}.`, "/community", `answer:${first.id}`);
+      // A new post from event staff is news for everyone going. Other posts wait in the community.
+      if (!first && who(id).roles.includes("staff")) tell(id, people.filter((p) => spaces(p.id).some((e) => e.id === v.eventId) && !blocked(p.id).includes(id!)).map((p) => p.id), `New post from event staff in ${name}.`, "/community", `staff-post:${v.eventId}`);
+      return ok;
     },
     amen: (id, { eventId, postId, on }) => { const p = post(id, eventId, postId); p.amens = [...p.amens.filter((a) => a !== id), ...(on ? [id!] : [])]; return ok; },
     deletePost: (id, { eventId, postId }) => { const p = post(id, eventId, postId); if (p.by !== id) no("You can only delete your own post.", "NOT_ALLOWED", 403); p.deleted = true; if (!p.reports.some((r) => r.open)) p.body = ""; return ok; },
-    reportPost: (id, { eventId, postId, reason }) => { const p = post(id, eventId, postId); if (!p.reports.some((r) => r.by === id && r.open)) p.reports.push({ id: newId("r"), by: id!, reason, open: true }); return ok; },
+    reportPost: (id, { eventId, postId, reason }) => { const p = post(id, eventId, postId); if (!p.reports.some((r) => r.by === id && r.open)) { p.reports.push({ id: newId("r"), by: id!, reason, open: true }); tell(id, office().filter((x) => x !== p.by), "Something was reported and needs a look.", "/office/review"); } return ok; },
 
     groups: (id) => { const p = who(id); return {
       groups: db.groups.filter((g) => g.members[p.id]).map((g) => summary(g, p.id)).sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? "")),
@@ -266,7 +279,7 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
       notices: db.told.filter((x) => x.to === p.id).map(({ to: _to, ...x }) => x),
     }; },
     acceptAgreement: (id, { version }) => { db.agreements[who(id).id] = version; return ok; },
-    askToJoin: (id, { groupId }) => { const p = who(id); agreed(id); const g = db.groups.find((x) => x.id === groupId && x.openTo.some((r) => p.roles.includes(r as never))) ?? no("That group was not found.", "NOT_FOUND", 404); if (!g.asked.includes(p.id)) g.asked.push(p.id); return ok; },
+    askToJoin: (id, { groupId }) => { const p = who(id); agreed(id); const g = db.groups.find((x) => x.id === groupId && x.openTo.some((r) => p.roles.includes(r as never))) ?? no("That group was not found.", "NOT_FOUND", 404); if (!g.asked.includes(p.id)) { g.asked.push(p.id); tell(id, office(), "Someone asked to join a group.", "/office/review"); } return ok; },
     conversation: (id, { groupId, before }) => {
       const { g, m } = group(id, groupId); agreed(id); const waiting = !enough(g);
       const end = before ? g.messages.indexOf(message(g, before)) : g.messages.length;
@@ -284,20 +297,20 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
         pinned: g.messages.filter(mayShow).map(show).filter((x) => x.pinned), messages: page.map(show),
       };
     },
-    readGroup: (id, v) => { const { g, m } = group(id, v.groupId); agreed(id); m.readAt = Math.max(m.readAt, message(g, v.messageId).at); return ok; },
+    readGroup: (id, v) => { const { g, m } = group(id, v.groupId); agreed(id); m.readAt = Math.max(m.readAt, message(g, v.messageId).at); if (summary(g, id!).unread === 0) for (const n of db.notices) if (n.to === id && n.about.endsWith(`:group:${g.id}`)) n.read = true; return ok; },
     send: (id, v) => {
       const { g, m } = group(id, v.groupId); agreed(id);
       if (m.readOnly) no("Parents can read this group. Only members post.", "NOT_ALLOWED", 403);
       if (!enough(g)) no("This group includes members under 18, so posting waits until at least three members can use it, including an adult.", "NOT_ALLOWED", 403);
       if (g.announcementsOnly && !m.admin) no("Only group admins post here.", "NOT_ALLOWED", 403);
-      g.messages.push(msg(id!, v.body, 0, { replyTo: v.replyToId })); return ok;
+      g.messages.push(msg(id!, v.body, 0, { replyTo: v.replyToId })); tell(id, listening(g, id!), `New messages in ${g.name}.`, `/community/${g.id}`, `chat:group:${g.id}`); return ok;
     },
     react: (id, v) => { const { g, m } = group(id, v.groupId); if (m.readOnly) no("Parents can read this group. Only members react.", "NOT_ALLOWED", 403); const x = message(g, v.messageId); x.reacts = [...x.reacts.filter((r) => !(r.by === id && r.key === v.reaction)), ...(v.on ? [{ by: id!, key: v.reaction }] : [])]; return ok; },
     deleteMessage: (id, v) => { const x = message(group(id, v.groupId).g, v.messageId); if (x.by !== id) no("You can only delete your own message.", "NOT_ALLOWED", 403); x.deleted = true; if (!x.reports.some((r) => r.open)) x.body = ""; return ok; },
-    pinMessage: (id, v) => { const { g, m } = group(id, v.groupId); if (!m.admin) no("Only a group admin can pin.", "NOT_ALLOWED", 403); message(g, v.messageId).pinned = v.pinned; return ok; },
-    reportMessage: (id, v) => { const x = message(group(id, v.groupId).g, v.messageId); if (!x.reports.some((r) => r.by === id && r.open)) x.reports.push({ id: newId("r"), by: id!, reason: v.reason, open: true }); return ok; },
+    pinMessage: (id, v) => { const { g, m } = group(id, v.groupId); if (!m.admin) no("Only a group admin can pin.", "NOT_ALLOWED", 403); message(g, v.messageId).pinned = v.pinned; if (v.pinned) tell(id, listening(g, id!), `A message was pinned in ${g.name}.`, `/community/${g.id}`, `pin:group:${g.id}`); return ok; },
+    reportMessage: (id, v) => { const x = message(group(id, v.groupId).g, v.messageId); if (!x.reports.some((r) => r.by === id && r.open)) { x.reports.push({ id: newId("r"), by: id!, reason: v.reason, open: true }); tell(id, office().filter((y) => y !== x.by), "Something was reported and needs a look.", "/office/review"); } return ok; },
     groupNotify: (id, v) => { group(id, v.groupId).m.notify = v.level; return ok; },
-    leaveGroup: (id, v) => { delete group(id, v.groupId).g.members[id!]; return ok; },
+    leaveGroup: (id, v) => { delete group(id, v.groupId).g.members[id!]; for (const kind of ["chat", "pin"]) takeBack(db.notices, `${kind}:group:${v.groupId}`, id!); return ok; },
     blocks: (id) => ({ people: blocked(id).map((b) => ({ id: `${id}-hides-${b}`, name: nameOf(b) })) }),
     block: (id, { from }) => {
       const by = from.kind === "post" ? post(id, from.eventId, from.postId).by : message(group(id, from.groupId).g, from.messageId).by;
@@ -317,8 +330,13 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
       if (note) Object.assign(note, { present, version: String(Number(note.version) + 1) }); else c.meetings.push({ id: newId("mt"), title: "Club meeting", version: "1", present });
       return ok;
     },
-    answerSignup: (id, v) => { const c = club(id, v.clubId); const s = c.signups.find((x) => x.id === v.signupId) ?? no("That sign-up was already answered."); if (s.version !== v.version) no("This sign-up has changed. Look at it again.", "CONFLICT", 409); c.signups = c.signups.filter((x) => x !== s); if (v.accept) c.members.push({ id: s.id, name: s.child, level: s.level, slip: false, staff: false }); return ok; },
-    remindSlips: (id, v) => ({ families: packet(club(id, v.clubId))?.eventId !== v.eventId ? 0 : club(id, v.clubId).members.filter((m) => !m.slip).length }),
+    answerSignup: (id, v) => { const c = club(id, v.clubId); const s = c.signups.find((x) => x.id === v.signupId) ?? no("That sign-up was already answered."); if (s.version !== v.version) no("This sign-up has changed. Look at it again.", "CONFLICT", 409); c.signups = c.signups.filter((x) => x !== s); if (v.accept) c.members.push({ id: s.id, name: s.child, level: s.level, slip: false, staff: false }); tell(id, people.filter((p) => p.name === s.by).map((p) => p.id), v.accept ? `Your child’s sign-up for ${c.name} was accepted.` : `${c.name} answered your child’s sign-up. Ask the club director about it.`, "/"); return ok; },
+    remindSlips: (id, v) => {
+      const c = club(id, v.clubId); if (packet(c)?.eventId !== v.eventId) return { families: 0 };
+      const missing = c.members.filter((m) => !m.slip);
+      tell(id, db.children.filter((k) => missing.some((m) => m.id === k.id)).map((k) => k.of), `A permission slip is needed before ${event(v.eventId).name}.`, "/family");
+      return { families: missing.length };
+    },
     clubView: (id) => clubView(id),
     startClubView: (id) => { if (!needsView(id)) no("Your account can’t open this.", "NOT_ALLOWED", 403); const old = runningView(id); if (old) old.stoppedAt = Date.now(); db.clubViews.push({ by: who(id).id, startedAt: Date.now(), until: Date.now() + 2 * H, stoppedAt: 0 }); return clubView(id); },
     stopClubView: (id) => { const v = runningView(id); if (v) v.stoppedAt = Date.now(); return ok; },
@@ -326,7 +344,14 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
     areaClub: (id, { clubId }) => { const c = areaClubs(id).find((x) => x.id === clubId) ?? no("That club was not found.", "NOT_FOUND", 404); return { ...areaView(c, id), list: c.members.map((m) => ({ id: m.id, name: m.name, level: m.level, as: m.staff ? "staff" as const : "youth" as const })) }; },
     family: (id) => ({ children: db.children.filter((c) => c.of === who(id).id) }),
     classes: (id) => { const p = who(id); if (p.roles.includes("teacher")) return { teaching: true, classes: db.classes.filter((c) => c.teacher === p.id) }; return { teaching: false, classes: db.classes.filter((c) => c.students.some((s) => s.id === p.id)).map((c) => ({ ...c, students: [] })) }; },
-    markStudent: (id, v) => { need(id, "teacher"); const k = db.classes.find((c) => c.id === v.classId && c.teacher === id); if (k?.marking === "locked") no("This class is closed for marks. Ask the event office."); const s = k?.students.find((x) => x.id === v.studentId) ?? no("That student was not found.", "NOT_FOUND", 404); if (s.locked) no(`${s.name} is already in the honor record. Ask the event office to change it.`); s.mark = v.mark; return ok; },
+    markStudent: (id, v) => { need(id, "teacher"); const k = db.classes.find((c) => c.id === v.classId && c.teacher === id); if (k?.marking === "locked") no("This class is closed for marks. Ask the event office."); const s = k?.students.find((x) => x.id === v.studentId) ?? no("That student was not found.", "NOT_FOUND", 404); if (s.locked) no(`${s.name} is already in the honor record. Ask the event office to change it.`); 
+      const about = `mark:${k!.id}:${s.id}`, was = s.mark; s.mark = v.mark;
+      if (v.mark !== "done") takeBack(db.notices, about);
+      else if (was !== "done") {
+        if (personById(s.id)) tell(id, [s.id], `You finished ${k!.name}.`, "/classes", about);
+        tell(id, db.children.filter((c) => c.id === s.id).map((c) => c.of), `${k!.name} is marked done for your child.`, "/family", about);
+      }
+      return ok; },
 
     desks: (id) => ({ events: desks(id) }),
     desk: (id, { eventId }) => { needDesk(id, eventId); return { event: event(eventId), parties: db.registrations.filter((r) => r.eventId === eventId && (r.status === "confirmed" || r.status === "submitted")) }; },
@@ -335,18 +360,24 @@ function handlers(db: EventsDb): Handlers<EventsContract> {
       const found = all.filter((p) => (v.pass ? p.pass === v.pass.trim() : v.personIds?.includes(p.id)));
       if (!found.length) no("That pass is not for this event. Send them to the help desk.", "NOT_FOUND", 404);
       const at = Math.min(Date.parse(v.doneAt) || Date.now(), Date.now());
-      return { people: found.map((p) => {
+      const answers = found.map((p) => {
         const say = (result: "in" | "already" | "see desk" | "not done", why = "") => ({ id: p.id, name: p.name, result, why });
         if (p.checkedInAt) return say("already");
         if (p.seeDesk) return say("see desk");
         if (at < p.undoneAt) return say("not done", "Staff changed this after it was done here.");
         p.checkedInAt = new Date(at).toISOString(); return say("in");
-      }) };
+      });
+      const { name } = event(v.eventId), came = new Set(answers.filter((a) => a.result === "in").map((a) => a.id));
+      for (const r of db.registrations) if (r.people.some((p) => came.has(p.id))) tell(id, [r.by], r.people.length > 1 ? `People on your sign-up are checked in at ${name}.` : `You’re checked in at ${name}.`, "/events/passes", `in:${r.id}`);
+      return { people: answers };
     },
-    deskUndo: (id, v) => { needDesk(id, v.eventId); for (const r of db.registrations) if (r.eventId === v.eventId) for (const p of r.people) if (p.id === v.personId) { p.checkedInAt = null; p.undoneAt = Date.now(); } return ok; },
+    deskUndo: (id, v) => { needDesk(id, v.eventId); for (const r of db.registrations) if (r.eventId === v.eventId) for (const p of r.people) if (p.id === v.personId) { p.checkedInAt = null; p.undoneAt = Date.now(); if (!r.people.some((x) => x.checkedInAt)) takeBack(db.notices, `in:${r.id}`); } return ok; },
     review: (id) => { need(id, "staff"); return { reports: reports().map(({ row: _row, by: _by, group: _group, ...r }) => r), requests: requests() }; },
-    closeReport: (id, v) => { need(id, "staff"); const r = reports().find((x) => x.id === v.reportId) ?? no("That report was already answered."); if (v.decision === "remove") { r.row.hidden = true; if (r.group) db.told.push({ id: newId("a"), to: r.by, group: r.group, text: "A message you wrote was taken down.", appeal: "To ask for another look, contact the conference office." }); } for (const x of r.row.reports) x.open = false; return ok; },
-    declineRequest: (id, v) => { need(id, "staff"); const [gid, person] = v.requestId.split(":"); const g = db.groups.find((x) => x.id === gid && x.asked.includes(person!)) ?? no("That request was already answered."); g.asked = g.asked.filter((a) => a !== person); return ok; },
+    closeReport: (id, v) => { need(id, "staff"); const r = reports().find((x) => x.id === v.reportId) ?? no("That report was already answered."); if (v.decision === "remove") { r.row.hidden = true; if (r.group) db.told.push({ id: newId("a"), to: r.by, group: r.group, text: "A message you wrote was taken down.", appeal: "To ask for another look, contact the conference office." }); } 
+      if (v.decision === "remove") tell(id, [r.by], r.group ? "A message you wrote was taken down." : "A post you wrote was taken down.", "/community", `down:${r.id}`);
+      tell(id, r.row.reports.filter((x) => x.open).map((x) => x.by), "Staff looked at what you reported. Thank you.", "/community", `looked:${r.id}`);
+      for (const x of r.row.reports) x.open = false; return ok; },
+    declineRequest: (id, v) => { need(id, "staff"); const [gid, person] = v.requestId.split(":"); const g = db.groups.find((x) => x.id === gid && x.asked.includes(person!)) ?? no("That request was already answered."); g.asked = g.asked.filter((a) => a !== person); tell(id, [person!], `Your request to join ${g.name} was not approved.`, "/community"); return ok; },
   };
 }
 export const practiceEvents = () => new PracticeSystem(eventsContract, seedEvents, handlers);
