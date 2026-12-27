@@ -1,6 +1,6 @@
 # Try the practice app on a phone or tablet
 
-Everything is made up and stays on the device. There are two ways. Start with the first.
+Everything is made up and stays on the device. There are three ways. Start with the first.
 
 ## 1. Expo Go: today, no cost
 
@@ -49,6 +49,25 @@ iPhone and iPad also need the conference's **paid Apple Developer account**. Add
 
 A device added later needs a new build. Apple can take one to three days to accept a device on a new account. If the iPhone
 asks for Developer Mode, turn it on under Settings, Privacy & Security.
+
+## 3. TestFlight: for a group of iPhone and iPad testers
+
+TestFlight is Apple's app for testing. It needs no cable and no list of devices, and each build works for 90 days. This is
+not a release: the public can't see it.
+
+**Once,** in the conference's paid Apple account:
+
+1. Register the app ID `org.imsda.imadventist` under Identifiers, with Push Notifications on.
+2. In App Store Connect, add a new iOS app with that ID. The SKU is `imadventist-ios`.
+
+**Each time:**
+
+    npx eas-cli@latest build --profile testflight --platform ios --auto-submit
+
+The `testflight` setting always uses made-up data. Never send one of these builds to Apple as the public release.
+
+Up to 100 people on the conference's App Store Connect team can test right away. Anyone else is an outside tester, and Apple
+reviews the first build before they can start.
 
 ## What to try on each device
 
