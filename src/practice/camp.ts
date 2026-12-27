@@ -1,6 +1,6 @@
 import { campContract, type incidentKinds, type CampContract, type Camper, type CampRole, type HealthField, type ThreadDesk } from "@/contract/camp";
 import type { Handlers } from "@/contract/core";
-import { ageOn } from "@/ui/when";
+import { ageOn, shortDay } from "@/ui/when";
 import { people, personById } from "./accounts";
 import { alertTo, clock, newId, no, PracticeSystem, takeBack, type Done, type Notice } from "./system";
 
@@ -290,8 +290,11 @@ function handlers(db: CampDb): Handlers<CampContract> {
     addVisit: (id, v) => { const p = staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) === "home") no(`${k.first} has gone home, so this was not added. Write it on the paper record.`); if (!CARE_GIVEN.includes(v.care)) no("Choose the care given from the list."); db.visits.unshift({ id: newId("v"), camper: short(k), text: v.text, care: v.care, when: clock(new Date(v.doneAt)), by: p.name, familyTold: v.familyTold }); alertCare(p.id, `visit:${k.id}`); return ok; },
     readChange: (id, v) => { staff(id, ...NURSE); for (const c of db.changes) if (c.id === v.changeId) c.read = true; return ok; },
     incident: (id, v) => { const p = staff(id); db.incidents.push({ id: newId("i"), kind: v.kind, camper: v.camperId ? camper(v.camperId).id : "", what: v.what, done: v.done, by: p.name, at: v.doneAt }); alert(p.id, ["director"], "A new incident report is ready to read.", "/campers/incident", newId("incident")); return ok; },
-    incidents: (id) => { const p = staff(id); return { reports: db.incidents.filter((x) => p.camp === "director" || x.by === p.name).map((x) => ({ id: x.id, kind: x.kind as (typeof incidentKinds)[number], about: x.camper ? short(camper(x.camper)) : "", what: x.what, done: x.done, by: x.by, when: clock(new Date(x.at)), read: !!x.read })).reverse() }; },
-    readIncident: (id, v) => { staff(id, "director"); for (const x of db.incidents) if (x.id === v.reportId) x.read = true; return ok; },
+    incidents: (id) => { const p = staff(id); return { reports: db.incidents.filter((x) => p.camp === "director" || x.by === p.name).map((x) => ({ id: x.id, kind: x.kind as (typeof incidentKinds)[number], about: x.camper ? short(camper(x.camper)) : "", what: x.what, done: x.done, by: x.by, when: `${shortDay(x.at)}, ${clock(new Date(x.at))}`, read: !!x.read })).reverse() }; },
+    readIncident: (id, v) => { staff(id, "director"); for (const x of db.incidents) if (x.id === v.reportId) x.read = true;
+      // Once every report is read, the director's alerts about them are done too.
+      if (db.incidents.every((x) => x.read)) for (const n of db.notices) if (n.to === id && n.link === "/campers/incident") n.read = true;
+      return ok; },
     behaviorNote: (id, v) => { const p = staff(id, "director", "nurse", "counselor"); db.notes.push({ id: newId("b"), camper: camper(v.camperId).id, text: v.text, by: p.name, at: v.doneAt }); alert(p.id, NURSE, "A new note about a camper is in the camp system.", "/"); return ok; },
   };
 }

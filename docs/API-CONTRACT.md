@@ -1894,7 +1894,7 @@ Answer
 
 ### `POST /staff/incidents/:reportId/read`
 
-**readIncident** (health information). Mark a report as read. Camp director only.
+**readIncident** (health information). Mark a report as read. When none is left unread, the director's notices about reports are marked read too. Camp director only.
 
 Input
 

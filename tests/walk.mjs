@@ -190,6 +190,12 @@ const jobs = {
     await t.signIn("Kim"); await t.menu("Campers"); await t.confirm(); await t.pick("Past reports"); await t.sees("None yet. Each one you send shows here."); assert.equal(await t.seen(t.p.getByText(/tripped on the dock/)).count(), 0);
     await t.signIn("Skyler"); await t.pick("Camp"); await t.sees("1 new report to read"); await t.tap(/^Alerts, \d+ new/); await t.look("incident-alert"); await t.tap(/^A new incident report is ready to read/); await t.confirm(); await t.sees("A visitor tripped on the dock."); await t.p.waitForTimeout(4000); await t.look("incident-director"); await t.tap("Mark read"); await t.sees("Read"); await t.done();
   },
+  async noCamperList() {
+    // With no signal and no list on the device yet, the form says why nobody can be chosen.
+    const t = await person("phone"); await t.signIn("Pat"); await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Try with no signal"); await t.tap("Back");
+    await t.menu("Today"); await t.tap("Incident"); await t.confirm(); await t.sees(/The list of campers could not load/); await t.look("no-camper-list");
+    await t.menu("Me"); await t.tap(/^Practice with no signal/); await t.tap("Signal is back"); await t.tap("Back"); await t.menu("Today"); await t.tap("Incident"); await t.p.waitForTimeout(400); const again = t.seen(t.p.getByRole("button", { name: "Try again" })); if (await again.count()) await again.first().click({ timeout: 1500 }).catch(() => {}); /* it may load by itself first */ await t.pick("Sky M."); await t.done();
+  },
   async nurseMessage() {
     const t = await person("phone"); await t.signIn("Morgan"); await t.menu("Camp"); await t.tap("Messages"); await t.pick("Camp nurse"); await t.pick("Riley"); await t.fill("Message", "Riley has a bee sting plan."); await t.tap("Send"); await t.sees("Camp nurse"); await t.fill("Reply", "It is in the blue bag."); await t.tap("Send", 1); await t.sees("It is in the blue bag."); await t.look("nurse-message");
     await t.p.waitForTimeout(1500); const saved = await t.p.evaluate(() => localStorage.getItem("saved-screens") ?? ""); assert(saved.length > 100 && !/bee sting|blue bag/.test(saved), "messages to the nurse are not in the saved screens"); await t.done();

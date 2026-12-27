@@ -71,7 +71,7 @@ export function seedEvents() {
     { id: "campstaff", name: "Camp staff", description: "This summer’s team", announcementsOnly: false, minors: false, openTo: [], asked: [], members: { sam: member(true), skyler: member(true), noel: member(), pat: member(), kim: member() },
       messages: [msg("pat", "Cabin 4 needs one more flashlight.", 6), msg("sam", "Flag raising is at 7:30. See everyone there.", 5)] },
     { id: "office", name: "Conference office", description: "Employees only", announcementsOnly: true, minors: false, openTo: ["staff"], asked: [], members: { taylor: member(true) }, messages: [msg("drew", "Receipts are due Thursday.", 8)] },
-    { id: "teachers", name: "Honor teachers", description: "Teachers for Honors Weekend", announcementsOnly: false, minors: false, openTo: ["teacher", "director"], asked: [], members: { alex: member(), taylor: member(true) }, messages: [msg("taylor", "Class kits are on the back table in the pavilion.", 26)] },
+    { id: "teachers", name: "Honor teachers", description: "Teachers for Honors Weekend", announcementsOnly: false, minors: false, openTo: ["teacher", "director"], asked: ["dana"], members: { alex: member(), taylor: member(true) }, messages: [msg("taylor", "Class kits are on the back table in the pavilion.", 26)] },
   ];
   const slip = (id: string, title: string, due: string, signed = false) => ({ id, title, due, signedAt: signed ? new Date(Date.now() - 3 * D).toISOString() : null, signedBy: signed ? "Morgan Reed" : "" });
   return {
