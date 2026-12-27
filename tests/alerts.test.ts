@@ -74,6 +74,11 @@ describe("alerts from events and clubs", () => {
     run("taylor", "closeReport", { reportId: reports[0]!.id, decision: "remove" }); run("taylor", "declineRequest", { requestId: requests[0]!.id });
     expect(told()).toEqual({ dana: ["A post you wrote was taken down. /community"], alex: ["Staff looked at what you reported. Thank you. /community"], jamie: ["Your request to join Directors lounge was not approved. /community"] });
   });
+  it("lead staff to a real request from the sample one", () => {
+    const { run } = bells(practiceEvents());
+    expect(run<{ notices: { text: string }[] }>("taylor", "notices").notices.map((n) => n.text)).toContain("Someone asked to join a group.");
+    expect(run<{ requests: { name: string; group: string }[] }>("taylor", "review").requests).toMatchObject([{ name: "Dana Sample", group: "Honor teachers" }]);
+  });
   it("tell someone their post was answered, and everyone going when staff post", () => {
     const { run, told } = bells(practiceEvents());
     const post = run<{ posts: { id: string; author: { name: string } }[] }>("alex", "feed").posts.find((p) => p.author.name === "Alex Placeholder")!;
