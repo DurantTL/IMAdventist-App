@@ -108,6 +108,8 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
   const inset = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const pad = { paddingLeft: l.gutter + (l.nav === "bar" ? inset.left : 0), paddingRight: l.gutter + inset.right };
+  // On a narrow screen with large words, what sits beside the title goes under it, so no word of the title breaks.
+  const under = !!end && l.width < 300 * scale;
   const refresh = async () => { setBusy(true); await queries.invalidateQueries(); setBusy(false); };
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
@@ -118,8 +120,7 @@ export function Screen({ title, detail, hero, children, foot, back, wide, plain,
         <KeyScroll keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: 30 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { void refresh(); }} tintColor={c.green} />}>
           {hero}
           <View style={[pad, { gap: 16, paddingTop: hero ? 4 : 18, width: "100%", maxWidth: wide ? undefined : l.maxWidth, alignSelf: "center" }]}>
-            {/* What sits beside the title drops under it when a word of the title would break. */}
-            {title ? <View style={[s.between, { flexWrap: "wrap" }]}><View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 125 * scale, minWidth: 0, gap: 3 }}><Txt kind="h1">{title}</Txt>{detail ? <Txt soft>{detail}</Txt> : null}</View>{end}</View> : null}
+            {title ? <View style={under ? { gap: 10 } : s.between}><View style={[under ? null : s.flex, { gap: 3 }]}><Txt kind="h1">{title}</Txt>{detail ? <Txt soft>{detail}</Txt> : null}</View>{end}</View> : null}
             {children}
           </View>
         </KeyScroll>
