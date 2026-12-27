@@ -1,7 +1,7 @@
-import { campContract, type CampContract, type Camper, type CampRole, type HealthField, type ThreadDesk } from "@/contract/camp";
+import { campContract, type incidentKinds, type CampContract, type Camper, type CampRole, type HealthField, type ThreadDesk } from "@/contract/camp";
 import type { Handlers } from "@/contract/core";
 import { ageOn } from "@/ui/when";
-import { personById } from "./accounts";
+import { people, personById } from "./accounts";
 import { clock, newId, no, PracticeSystem, type Done } from "./system";
 
 type Med = { id: string; name: string; dose: string; time: string; reason: string; how: string; started: string; brought: number; counted: boolean; returned: boolean; status: "due" | "given" | "refused" | "missed"; when: string; times: string[] };
@@ -55,7 +55,7 @@ export function seedCamp() {
     ],
     changes: [{ id: "c1", camper: "Riley R.", text: "New inhaler dose since sign-up.", when: "Yesterday", read: false }],
     visits: [{ id: "v1", camper: "Nova P.", text: "Scraped knee on the trail. Cleaned and covered.", care: "Bandage", when: "2:30 PM", by: "Noel Example", familyTold: true }],
-    incidents: [] as { id: string; kind: string; camper: string; what: string; done: string; by: string; at: string }[],
+    incidents: [] as { id: string; kind: string; camper: string; what: string; done: string; by: string; at: string; read?: boolean }[],
     notes: [] as { id: string; camper: string; text: string; by: string; at: string }[],
     opened: [] as { camper: string; by: string; at: string }[],
     news: [{ id: "nw1", title: "Check-in starts at 2:00 PM", text: "Come to the lodge first. Forms finished at home use the fast lane.", when: "Today", weekId: null as string | null }, { id: "nw3", title: "Closing program is Sunday at 9:00 AM", text: "Families are welcome in the lodge.", when: "Today", weekId: "jr1" as string | null }, { id: "nw2", title: "Write to your camper", text: "Drop letters at the office on arrival day and camp hands them out through the week.", when: "Yesterday", weekId: null as string | null }],
@@ -91,6 +91,8 @@ function handlers(db: CampDb): Handlers<CampContract> {
   const weekView = (w: CampDb["weeks"][number]) => ({ ...w, seatsLeft: { female: Math.max(0, w.seats.female - taken(w.id, "female")), male: Math.max(0, w.seats.male - taken(w.id, "male")) } });
   const seats = (a: string, w: string | null) => db.activities.find((x) => x.id === a)!.seats - db.kids.filter((k) => k.weekId === w && k.acts.includes(a)).length;
   const status = (k: Kid) => (k.left ? "home" as const : k.arrived ? "here" as const : "coming" as const);
+  /** Puts a line in the bell list of everyone with one of these camp jobs, but not of whoever caused it. It says that something is new, never who or what it is about. */
+  const alert = (from: string, jobs: CampRole[], text: string, link: string) => { for (const p of people) if (p.camp && jobs.includes(p.camp) && p.id !== from) db.notices.unshift({ id: newId("cn"), to: p.id, text, at: Date.now(), read: false, link }); };
   const tell = (k: Kid, text: string) => k.updates.unshift({ id: newId("u"), text, when: clock() });
 
   const held = (k: Kid) => k.meds.filter((m) => m.brought > 0 && !m.returned);
@@ -194,6 +196,7 @@ function handlers(db: CampDb): Handlers<CampContract> {
       if (NURSE.includes(p.camp)) { const things = db.changes.filter((x) => !x.read).length + all.filter((k) => status(k) !== "home" && toCount(k).length).length + all.filter((k) => status(k) === "here").flatMap((k) => k.meds).filter((m) => m.brought && m.status === "due" && m.time !== AS_NEEDED).length;
         // This list is kept on the device, so it says only that there is something to do.
         if (things) add(`${things} ${things === 1 ? "thing" : "things"} to do for campers today`, "Open to see them", "Open the list", "check", "/care"); }
+      const reports = p.camp === "director" ? db.incidents.filter((x) => !x.read).length : 0; if (reports) add(`${reports} new ${reports === 1 ? "report" : "reports"} to read`, "From camp staff", "Read", "doc", "/campers/incident");
       const mail = db.threads.filter((t) => t.messages.at(-1)!.family && (p.camp === "director" || t.to === p.camp)).length; if (mail) add(`${mail} ${mail === 1 ? "family is" : "families are"} waiting for a reply`, "Messages", "Answer", "mail", "/camp/messages");
       return { week: "Junior 1 Camp", day: "Arrival day", counts: { coming: n("coming"), here: n("here"), home: n("home") }, plan: PLAN.map(([time, title], i) => ({ id: `d${i}`, time, title, now: i === now })), todos };
     },
@@ -265,7 +268,9 @@ function handlers(db: CampDb): Handlers<CampContract> {
     correctForm: (id, v) => { const p = staff(id, ...NURSE); const k = camper(v.camperId); k.fixes.unshift({ id: newId("f"), by: p.name, when: clock() }); k.form = { allergies: v.allergies, food: v.food, limits: v.limits }; k.check = true; return ok; },
     addVisit: (id, v) => { const p = staff(id, ...NURSE); const k = camper(v.camperId); if (status(k) === "home") no(`${k.first} has gone home, so this was not added. Write it on the paper record.`); if (!CARE_GIVEN.includes(v.care)) no("Choose the care given from the list."); db.visits.unshift({ id: newId("v"), camper: short(k), text: v.text, care: v.care, when: clock(new Date(v.doneAt)), by: p.name, familyTold: v.familyTold }); return ok; },
     readChange: (id, v) => { staff(id, ...NURSE); for (const c of db.changes) if (c.id === v.changeId) c.read = true; return ok; },
-    incident: (id, v) => { const p = staff(id); db.incidents.push({ id: newId("i"), kind: v.kind, camper: v.camperId ? camper(v.camperId).id : "", what: v.what, done: v.done, by: p.name, at: v.doneAt }); return ok; },
+    incident: (id, v) => { const p = staff(id); db.incidents.push({ id: newId("i"), kind: v.kind, camper: v.camperId ? camper(v.camperId).id : "", what: v.what, done: v.done, by: p.name, at: v.doneAt }); alert(p.id, ["director"], "A new incident report is ready to read.", "/campers/incident"); return ok; },
+    incidents: (id) => { const p = staff(id); return { reports: db.incidents.filter((x) => p.camp === "director" || x.by === p.name).map((x) => ({ id: x.id, kind: x.kind as (typeof incidentKinds)[number], about: x.camper ? short(camper(x.camper)) : "", what: x.what, done: x.done, by: x.by, when: clock(new Date(x.at)), read: !!x.read })).reverse() }; },
+    readIncident: (id, v) => { staff(id, "director"); for (const x of db.incidents) if (x.id === v.reportId) x.read = true; return ok; },
     behaviorNote: (id, v) => { const p = staff(id, "director", "nurse", "counselor"); db.notes.push({ id: newId("b"), camper: camper(v.camperId).id, text: v.text, by: p.name, at: v.doneAt }); return ok; },
   };
 }

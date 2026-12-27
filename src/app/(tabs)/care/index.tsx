@@ -33,7 +33,7 @@ function Inside() {
             <Card title="Nurse log" end={<Btn small icon="plus" label="Add" onPress={() => setVisit(true)} />}>{d.visits.length ? d.visits.map((v, i) => <Row key={v.id} first={i === 0} icon="med" title={`${v.camper}: ${v.text}`} detail={`${v.care} · ${v.when} · ${v.by}${v.familyTold ? " · family told" : ""}`} />) : <Txt soft>No visits yet.</Txt>}</Card>
           </>; }}</Loaded>
           <Btn icon="med" label="Open a health form" onPress={() => router.navigate("/campers")} />
-          <Btn icon="alert" label="Write an incident report" onPress={() => router.navigate("/campers/incident")} />
+          <Btn icon="alert" label="Write an incident report" onPress={() => router.navigate("/campers/incident?write=1")} />
         </View>
       </Cols>
       {visit ? <Visit choices={care.data?.careGiven ?? []} onClose={() => setVisit(false)} /> : null}

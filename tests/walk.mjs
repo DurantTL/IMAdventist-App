@@ -185,7 +185,10 @@ const jobs = {
   },
   async staffNotes() {
     const t = await person("phone"); await t.signIn("Pat"); await t.menu("Campers"); await t.confirm(); await t.tap("Behavior note"); await t.pick("Sky M."); await t.fill("What did you see?", "Helped a new camper settle in."); await t.look("behavior-note"); await t.tap("Send note"); await t.sees("Sent.");
-    await t.tap("Incident"); await t.pick("Injury"); await t.pick("Staff or a visitor"); await t.fill("What happened?", "A visitor tripped on the dock."); await t.fill("What did you do?", "First aid"); await t.look("incident"); await t.tap("Send report"); await t.sees("Sent to the camp director."); await t.done();
+    await t.tap("Incident"); await t.pick("Injury"); await t.pick("Staff or a visitor"); await t.fill("What happened?", "A visitor tripped on the dock."); await t.fill("What did you do?", "First aid"); await t.look("incident"); await t.tap("Send report"); await t.sees("Sent to the camp director."); await t.sees("A visitor tripped on the dock."); await t.look("incident-sent");
+    // Another counselor's report is not theirs to see. The director sees it, and is told about it.
+    await t.signIn("Kim"); await t.menu("Campers"); await t.confirm(); await t.pick("Past reports"); await t.sees("None yet. Each one you send shows here."); assert.equal(await t.seen(t.p.getByText(/tripped on the dock/)).count(), 0);
+    await t.signIn("Skyler"); await t.pick("Camp"); await t.sees("1 new report to read"); await t.tap(/^Alerts, 1 new/); await t.look("incident-alert"); await t.tap(/^A new incident report is ready to read/); await t.confirm(); await t.sees("A visitor tripped on the dock."); await t.p.waitForTimeout(4000); await t.look("incident-director"); await t.tap("Mark read"); await t.sees("Read"); await t.done();
   },
   async nurseMessage() {
     const t = await person("phone"); await t.signIn("Morgan"); await t.menu("Camp"); await t.tap("Messages"); await t.pick("Camp nurse"); await t.pick("Riley"); await t.fill("Message", "Riley has a bee sting plan."); await t.tap("Send"); await t.sees("Camp nurse"); await t.fill("Reply", "It is in the blue bag."); await t.tap("Send", 1); await t.sees("It is in the blue bag."); await t.look("nurse-message");
@@ -227,6 +230,13 @@ const jobs = {
     assert.match(await t.p.evaluate(() => JSON.stringify(localStorage)), /side[^}]{0,8}camp/, "the last side is remembered"); await t.menu("Arrive"); await t.menu("Today"); await t.sees("Today at camp");
     // A link to the other side takes the menu with it.
     await t.tap(/^2 clubs have a report past due/); await t.seen(t.p.getByRole("tab", { name: "Clubs" })).waitFor(); await t.done();
+  },
+  async ownLook() {
+    // One phone, two people: each keeps their own words and colors.
+    const t = await person("phone"), look = () => t.seen(t.p.getByText("How it looks")).first().evaluate((e) => { const { fontSize, color } = getComputedStyle(e); return `${fontSize} ${color}`; });
+    await t.signIn("Pat"); await t.menu("Me"); const plain = await look(); await t.pick("Largest"); await t.pick("Dark"); const pat = await look(); assert.notEqual(pat, plain); await t.look("own-look");
+    await t.signIn("Skyler"); await t.menu("Me"); assert.equal(await look(), plain, "the next person starts with normal words and colors"); await t.pick("Large");
+    await t.signIn("Pat"); await t.menu("Me"); assert.equal(await look(), pat, "the first person gets their own look back"); await t.done();
   },
   async teen() {
     const t = await person("phone"); await t.signIn("Jo"); await t.menu("Community"); assert.equal(await t.seen(t.p.getByRole("radio", { name: "Feed" })).count(), 0, "teens have no event feed");

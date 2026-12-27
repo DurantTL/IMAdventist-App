@@ -26,7 +26,7 @@ export default function Root() {
   const [ready, setReady] = useState(false);
   const device = useColorScheme();
   const prefs = usePrefs();
-  useEffect(() => { void Promise.all([start(), loadPrefs()]).finally(() => setReady(true)); return listenForAlerts(); }, []);
+  useEffect(() => { void start().finally(loadPrefs).finally(() => setReady(true)); return listenForAlerts(); }, []);
   const up = ready && (fonts || !!fontError);
   useEffect(() => { if (up) void SplashScreen.hideAsync(); }, [up]);
   const dark = prefs.theme === "dark" || (prefs.theme === "auto" && device === "dark");
